@@ -55,6 +55,7 @@
   display: inline-flex;
   align-items: center;
   gap: 18px;
+  width: max-content;
   height: 100%;
   white-space: nowrap;
 }
@@ -144,7 +145,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The × slides in on hover. Closed, it takes no room (its negative margin cancels the gap). */
+/*
+ * The × slides in on hover. Closed, it takes no room (its negative margin cancels the gap).
+ * Opening, its room appears at once so the island measures its new width and widens smoothly
+ * to reveal it; closing, the room shrinks with the island.
+ */
 .closeSlot {
   display: flex;
   justify-content: flex-end;
@@ -160,6 +165,7 @@
 .closeOpen {
   width: 32px;
   margin-left: -6px;
+  transition: none;
 }
 
 .close {

@@ -255,9 +255,13 @@ export class InfoIslandWindow {
     void this.show(state);
   }
 
-  /** Ends the sample, unless a real QR has taken the island meanwhile. */
-  endPreview(): void {
-    if (this.currentPayId === ISLAND_PREVIEW_ID) void this.show({ kind: 'hide' });
+  /** The sample ran out: "QR timed out", then it tucks away, unless a real QR has taken the island meanwhile. */
+  endPreview(look: IslandLook): void {
+    if (this.currentPayId !== ISLAND_PREVIEW_ID) return;
+    this.currentPayId = null;
+    // Hidden with the × already: leave it hidden.
+    if (this.dismissedId === ISLAND_PREVIEW_ID) return;
+    void this.show({ kind: 'message', message: 'timedOut', look });
   }
 
   async show(state: IslandState): Promise<void> {

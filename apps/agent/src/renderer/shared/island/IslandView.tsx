@@ -39,11 +39,18 @@ export function IslandView({ content, leftMs, look, tucked, hover, onEnter, onLe
   const row = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState<number | null>(null);
 
-  // The island's width follows its contents, so it grows and shrinks smoothly.
+  // The island's width follows its contents, so it grows and shrinks smoothly. Measured again
+  // whenever the contents change size: the font arriving, the × opening, new text.
   useLayoutEffect(() => {
     const el = row.current;
-    if (el) setWidth(el.scrollWidth + 34);
-  });
+    if (!el) return;
+    const measure = () => setWidth(el.scrollWidth + 34);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    void document.fonts.ready.then(measure);
+    return () => observer.disconnect();
+  }, []);
 
   const pay = content?.kind === 'pay' ? content : null;
   const message = content?.kind === 'message' ? content : null;

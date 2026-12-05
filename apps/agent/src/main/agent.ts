@@ -66,6 +66,9 @@ import { InfoIslandWindow, ISLAND_PREVIEW_ID, MainWindow, PopupWindow, Simulator
 
 type StartResult = { ok: false; error: 'noPayee' | 'invalid' | 'failed' } | { ok: true; outcome: Promise<ShowOutcome> };
 
+/** How long Settings › Show on screen's sample counts down (the last 10 s in amber). */
+const ISLAND_PREVIEW_MS = 15_000;
+
 function startOfDay(ms: number): number {
   const d = new Date(ms);
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
@@ -115,6 +118,7 @@ export class Agent {
   /** Exists only while Settings › Info Island is on. */
   private island: InfoIslandWindow | null = null;
   private islandWarm: NodeJS.Timeout | null = null;
+  private islandPreviewEnd: NodeJS.Timeout | null = null;
   private tray: AppTray | null = null;
   private showing: Promise<ShowOutcome> = Promise.resolve({ acked: [], reach: 'simulatorOnly' });
   private serverError: AppSnapshot['serverError'] = null;
@@ -307,22 +311,29 @@ export class Agent {
     return { ...island, reduceMotion };
   }
 
-  /** Settings › Show on screen: a sample QR on the island for a few seconds, so its size can be judged on this monitor. */
+  /**
+   * Settings › Show on screen: a sample QR on the island that counts down to 0, says "QR timed out"
+   * and tucks away, so its size and speed can be judged on this monitor.
+   */
   private previewIsland(): IslandPreviewResult {
     const island = this.island;
     if (!island) return 'off';
     if (this.machine.pay) return 'busy';
+    if (this.islandPreviewEnd) clearTimeout(this.islandPreviewEnd);
     island.preview({
       kind: 'pay',
       id: ISLAND_PREVIEW_ID,
       amountPaise: 114000,
       totalMs: 60_000,
-      leftMs: 16_000,
+      leftMs: ISLAND_PREVIEW_MS,
       reach: 'online',
       confirmed: true,
       look: this.islandLook(),
     });
-    setTimeout(() => island.endPreview(), 9_000);
+    this.islandPreviewEnd = setTimeout(() => {
+      this.islandPreviewEnd = null;
+      island.endPreview(this.islandLook());
+    }, ISLAND_PREVIEW_MS);
     return 'shown';
   }
 
