@@ -4,18 +4,27 @@
 #
 #   ./install.sh --panel epd2in13b_V4 --rotation 90
 #
+# Or straight from GitHub, with nothing copied to the Pi first (Counter Pay shows this command,
+# filled in, under Displays > Add display > Wi-Fi E-ink display):
+#
+#   curl -fsSL <folder>/install.sh | bash -s -- --from <folder> --panel epd2in13_V4 --rotation 90
+#
 #   --panel     Waveshare driver for your panel (default epd2in13_V4). Common ones:
 #               epd2in13_V4 (2.13" black and white), epd2in13b_V4 (2.13" with red),
 #               epd4in2_V2 (4.2"), epd7in5_V2 (7.5").
 #   --rotation  How the panel is mounted: 0 (wide) or 90 (tall, like a standee). Default 0.
+#   --from      Web address of this folder: counterpay_display.py is downloaded from there
+#               instead of being taken from beside this script.
 set -euo pipefail
 
 PANEL=epd2in13_V4
 ROTATION=0
+FROM=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --panel) PANEL="$2"; shift 2 ;;
     --rotation) ROTATION="$2"; shift 2 ;;
+    --from) FROM="${2%/}"; shift 2 ;;
     *) echo "Unknown option: $1"; exit 1 ;;
   esac
 done
@@ -28,7 +37,7 @@ REBOOT=no
 
 echo "== 1/5 System packages"
 sudo apt-get update -qq
-sudo apt-get install -y -qq python3-pil python3-spidev python3-gpiozero python3-lgpio fonts-dejavu-core git
+sudo apt-get install -y -qq python3-pil python3-spidev python3-gpiozero python3-lgpio fonts-dejavu-core git curl
 
 echo "== 2/5 SPI (the panel's connection)"
 if [ ! -e /dev/spidev0.0 ]; then
@@ -59,7 +68,16 @@ echo "Using $LIB"
 
 echo "== 4/5 Counter Pay display"
 mkdir -p "$DEST"
-install -m 755 "$HERE/counterpay_display.py" "$DEST/counterpay_display.py"
+if [ -n "$FROM" ]; then
+  curl -fsSL "$FROM/counterpay_display.py" -o "$DEST/counterpay_display.py.new"
+  mv "$DEST/counterpay_display.py.new" "$DEST/counterpay_display.py"
+  chmod 755 "$DEST/counterpay_display.py"
+elif [ -f "$HERE/counterpay_display.py" ]; then
+  install -m 755 "$HERE/counterpay_display.py" "$DEST/counterpay_display.py"
+else
+  echo "counterpay_display.py isn't next to this script. Run it from the clients/raspberry-pi folder, or add --from <web address of that folder>."
+  exit 1
+fi
 # The first version installed here; nothing of it is needed any more.
 if [ -d /opt/counterpay-display ]; then sudo rm -rf /opt/counterpay-display; fi
 

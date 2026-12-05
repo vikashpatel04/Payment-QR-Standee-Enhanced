@@ -132,6 +132,8 @@ export interface UpdateState {
 
 export interface AppSnapshot {
   version: string;
+  /** "owner/name" of the project on GitHub, for setup guides and downloads; null if unknown. */
+  project: string | null;
   config: CounterPayConfig;
   scene: SceneView;
   displays: DisplayView[];

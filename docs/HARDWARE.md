@@ -67,21 +67,33 @@ The HAT's 40-pin socket carries the same signals, so 8 male-to-female jumper wir
 
 An ESP32 board can't plug straight into this socket: it is laid out for a Raspberry Pi, and its other pins carry 5V. For no wires at all, a board with the panel's ribbon connector built in (such as Waveshare's e-Paper ESP32 Driver Board) takes the panel directly.
 
-### Flashing the firmware (once)
+### Writing the firmware to the board (once)
 
-Flashing replaces whatever program is on the board.
+Every release comes with ready-made firmware, one file per panel. Nothing to install or build. Writing it replaces whatever program is on the board. Counter Pay shows these same steps, with the right file for your panel, on a USB E-ink display's card (**Setting up a new ESP32 board?**).
 
-1. Install [PlatformIO Core](https://docs.platformio.org/en/latest/core/installation/index.html) (or the PlatformIO extension for VS Code).
-2. Plug the board in and find its port in Device Manager → **Ports (COM & LPT)**, e.g. `USB-SERIAL CH340 (COM3)`. No port? Install the driver for the board's USB chip (CH340 or CP210x).
-3. From `firmware/frame-generic`, run the environment for your panel:
+1. From the [latest release](../../../releases/latest), download the file for your panel:
 
-   ```bash
-   pio run -e esp32-waveshare-2in13-v4 -t upload --upload-port COM3
-   ```
+   | Panel | File |
+   | --- | --- |
+   | 2.13" e-Paper HAT V4 | `counterpay-esp32-waveshare-2in13-v4.bin` |
+   | 4.2" e-Paper V2 | `counterpay-esp32-waveshare-4in2.bin` |
+   | 7.5" e-Paper V2 | `counterpay-esp32-waveshare-7in5.bin` |
 
-4. If the upload stops at `Connecting...`, hold the board's **BOOT** button until it starts writing.
+2. If Counter Pay already has a USB E-ink display, turn it off with its switch, so it lets go of the board's port.
+3. In Chrome or Edge, open Espressif's free web flasher, [ESP Tool](https://espressif.github.io/esptool-js/).
+4. Plug the board in, press **Connect**, and choose its port, named like `USB-SERIAL CH340 (COM3)` or `CP210x`. No port listed? Install the driver for the board's USB chip (CH340 or CP210x), or try another cable: some carry power only.
+5. Set **Flash Address** to `0x0`, choose the downloaded file, and press **Program**.
+6. If it waits at `Connecting...`, hold the board's **BOOT** button until writing starts. When it's done, press **EN** (or **RST**) once.
 
-After flashing, the panel shows **Counter Pay · Waiting for the PC**.
+The panel then shows **Counter Pay · Waiting for the PC**.
+
+#### Building it yourself
+
+For a different panel or different pins: install [PlatformIO Core](https://docs.platformio.org/en/latest/core/installation/index.html) (or the PlatformIO extension for VS Code), then from `firmware/frame-generic` run the environment for your panel with the board's port:
+
+```bash
+pio run -e esp32-waveshare-2in13-v4 -t upload --upload-port COM3
+```
 
 ### Connecting it in Counter Pay
 

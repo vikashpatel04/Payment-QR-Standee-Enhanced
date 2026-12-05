@@ -8,7 +8,7 @@ Customers who scan an open standee QR type the amount themselves, and short paym
 
 ▶ **[Watch the video](https://github.com/user-attachments/assets/56edf1cb-2e22-44d4-9ac1-1a9ec37883ad)** (75 seconds, with sound): the problem, the three keys at the counter, what the customer sees, and the displays you can use.
 
-> **Status:** Phase 1 (desktop app MVP) is in progress. Windows 10 and 11, x64.
+> **Status:** in daily use at a shop counter. Windows 10 and 11, x64. The E-ink displays are in beta.
 
 ## Install
 
@@ -26,6 +26,8 @@ Counter Pay updates itself from GitHub Releases. Updates download in the backgro
 4. The customer display switches to **Pay ₹1,140** with the QR. The amount is fixed by the shop.
 5. When the payment is announced, press **Shift+F9** to clear. The display thanks the customer and goes back to your logo.
 
+**Info Island** (optional, **Settings → Info Island**): after Enter the pill drops away, and a small black island slides down from the top edge of the screen with the amount and a ring counting down the QR's time. The dot turns green once the display has drawn the QR, red if no display is connected, and the ring turns amber for the last 10 seconds. Point at it for a × that hides it (the QR stays on the display). Its size, corner roundness and animation speed can be set to suit each monitor, with a live preview and a **Show on screen** sample.
+
 The customer display speaks English plus one Indian language of your choice: Hindi, Bengali, Marathi, Telugu, Tamil, Gujarati, Kannada, Malayalam, Punjabi or Odia (**Content → Display languages**).
 
 A QR always ends: on Clear, on a new amount, when its time runs out (3 minutes by default), or if the display loses its link for more than 10 seconds.
@@ -37,8 +39,8 @@ A QR always ends: on Clear, on a new amount, when its time runs out (3 minutes b
 | Simulator | Nothing | A window on this PC. For trying the workflow. |
 | Another monitor | A second screen on HDMI or USB-C | Full screen, never takes focus, never opens on the cashier's own screen. |
 | Phone or tablet | Any browser on the shop Wi-Fi | Open the address shown in **Displays** and enter the 6-digit pairing code. Windows Firewall asks once whether to allow Counter Pay on private networks. |
-| Wi-Fi E-ink display (beta) | A Raspberry Pi with a Waveshare e-Paper HAT (or any board that speaks the [display protocol](docs/DISPLAY-PROTOCOL.md)) on the shop network | Run one install command on the Pi, then pair it with the 6-digit code on its screen. After pairing, only this PC can put anything on it. [clients/raspberry-pi](clients/raspberry-pi/README.md). |
-| USB E-ink display (beta) | An ESP32 board and a black-and-white Waveshare e-Paper panel, on one USB cable | Flash the firmware once, then add it in **Displays**. Wiring, supported panels and flashing: [docs/HARDWARE.md](docs/HARDWARE.md). |
+| Wi-Fi E-ink display (beta) | A Raspberry Pi with a Waveshare e-Paper HAT (or any board that speaks the [display protocol](docs/DISPLAY-PROTOCOL.md)) on the shop network | Counter Pay walks you through it from a blank SD card (**Displays → Add display → Wi-Fi E-ink display**): one install command, filled in for your panel, then pair with the 6-digit code on its screen. After pairing, only this PC can put anything on it. [clients/raspberry-pi](clients/raspberry-pi/README.md). |
+| USB E-ink display (beta) | An ESP32 board and a black-and-white Waveshare e-Paper panel, on one USB cable | Each release has ready-made firmware for every supported panel: write it once with Espressif's web flasher in Chrome or Edge (nothing to install), then add it in **Displays**, where its card walks you through wiring and writing. [docs/HARDWARE.md](docs/HARDWARE.md). |
 
 ## Shortcuts
 

@@ -17,8 +17,45 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  firmware:
+    # Ready-made ESP32 firmware for every supported panel, attached to the release, so a shop can
+    # write it with Espressif's web flasher instead of building it (docs/HARDWARE.md). One file per
+    # panel, merged to be written at address 0x0. Keep the list in step with ESP_PANELS in
+    # apps/agent/src/renderer/app/components/SetupGuide.tsx.
+    name: ESP32 firmware
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Build and merge
+        run: |
+          pip install --quiet platformio==6.2.0 esptool==4.8.1
+          envs="esp32-waveshare-2in13-v4 esp32-waveshare-4in2 esp32-waveshare-7in5"
+          cd firmware/frame-generic
+          pio run $(printf -- '-e %s ' $envs)
+          mkdir -p "$GITHUB_WORKSPACE/firmware-out"
+          boot_app0="$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin"
+          for env in $envs; do
+            b=".pio/build/$env"
+            python -m esptool --chip esp32 merge_bin -o "$GITHUB_WORKSPACE/firmware-out/counterpay-$env.bin" \
+              --flash_mode dio --flash_freq 40m --flash_size 4MB \
+              0x1000 "$b/bootloader.bin" 0x8000 "$b/partitions.bin" 0xe000 "$boot_app0" 0x10000 "$b/firmware.bin"
+          done
+          ls -l "$GITHUB_WORKSPACE/firmware-out"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: esp32-firmware
+          path: firmware-out/*.bin
+          retention-days: 7
+
   windows:
     name: Build and publish (Windows)
+    needs: firmware
     runs-on: windows-latest
     defaults:
       run:
@@ -76,6 +113,12 @@ jobs:
             apps/agent/release/${{ steps.version.outputs.version }}/latest.yml
           retention-days: 7
 
+      - uses: actions/download-artifact@v4
+        if: github.ref_type == 'tag'
+        with:
+          name: esp32-firmware
+          path: firmware-out
+
       - name: Publish the release
         if: github.ref_type == 'tag'
         env:
@@ -92,4 +135,5 @@ jobs:
             "$dir/counter-pay-setup-$VERSION.exe" \
             "$dir/counter-pay-setup-$VERSION.exe.blockmap" \
             "$dir/latest.yml" \
+            firmware-out/*.bin \
             --verify-tag "${args[@]}"

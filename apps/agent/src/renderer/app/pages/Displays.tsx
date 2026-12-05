@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../shared/api';
 import { Icon } from '../components/Icon';
 import { Preview } from '../components/Preview';
+import { EspSetupGuide, PiSetupGuide } from '../components/SetupGuide';
 import { StatusChip } from '../components/Status';
 import { Toggle } from '../components/Toggle';
 import { updateConfig, useDraft } from '../hooks';
@@ -101,7 +102,9 @@ function UsbSettings({ view, snapshot }: { view: DisplayView; snapshot: AppSnaps
               ? t('app.displays.usbLooking')
               : null}
       </div>
-      {!connected && !panelSilent && config.enabled && <div className={ui.small}>{t('app.displays.usbFirmware')}</div>}
+      {!connected && (
+        <EspSetupGuide project={snapshot.project} version={snapshot.version} profile={config.profile ?? 'waveshare-2in13-v4'} startOpen={false} />
+      )}
     </div>
   );
 }
@@ -146,7 +149,7 @@ function WifiSettings({ view, snapshot }: { view: DisplayView; snapshot: AppSnap
 }
 
 /** Finds displays on the shop network and pairs one with the code on its screen. */
-function WifiPairing({ onClose }: { onClose: () => void }) {
+function WifiPairing({ snapshot, onClose }: { snapshot: AppSnapshot; onClose: () => void }) {
   const { t } = useTranslation();
   const [found, setFound] = useState<WifiDisplayFound[] | null>(null);
   const [address, setAddress] = useState('');
@@ -231,6 +234,8 @@ function WifiPairing({ onClose }: { onClose: () => void }) {
           </button>
         </div>
         {error && <div className={ui.bannerBad}>{t(`app.displays.wifi.error.${error}`)}</div>}
+        {/* Opens by itself when the first search finds nothing: probably a brand-new Pi. */}
+        {found !== null && <PiSetupGuide project={snapshot.project} version={snapshot.version} startOpen={found.length === 0} />}
       </div>
     </div>
   );
@@ -440,7 +445,7 @@ export function Displays({ snapshot }: { snapshot: AppSnapshot }) {
           )}
         </div>
       </header>
-      {pairing && <WifiPairing onClose={() => setPairing(false)} />}
+      {pairing && <WifiPairing snapshot={snapshot} onClose={() => setPairing(false)} />}
       {snapshot.config.displays.map((view) => {
         const display = snapshot.displays.find((d) => d.config.id === view.id);
         return display ? <DisplayCard key={view.id} view={display} snapshot={snapshot} /> : null;

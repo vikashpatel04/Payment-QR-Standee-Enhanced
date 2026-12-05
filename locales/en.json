@@ -91,6 +91,64 @@
     }
   },
   "app": {
+    "boardSetup": {
+      "copy": "Copy",
+      "copied": "Copied",
+      "noProject": "This copy of Counter Pay doesn't know where the project lives, so the exact command can't be shown. See the project's docs/HARDWARE.md.",
+      "pi": {
+        "summary": "Setting up a new Raspberry Pi? Follow these steps",
+        "cardTitle": "Prepare the SD card",
+        "cardIntro": "On any PC, install Raspberry Pi Imager, put the SD card in, and pick your Pi model. Get it from",
+        "imager": "raspberrypi.com/software",
+        "cardOs": "Operating system: Raspberry Pi OS Lite (64-bit), under Raspberry Pi OS (other). A first-generation Pi Zero needs the 32-bit one.",
+        "cardHost": "When Imager offers to customise the settings, set the hostname to counterpay.",
+        "cardUser": "Choose a username and password. You will need them in step 3.",
+        "cardWifi": "Enter the shop Wi-Fi name and password, the same network as this PC, and your country.",
+        "cardSsh": "Turn on SSH, with password login. Then write the card.",
+        "startTitle": "Start the Pi",
+        "start": "Plug the e-Paper HAT onto the Pi's 40-pin header, put the card in, and power the Pi from its PWR port. The first start takes about two minutes.",
+        "loginTitle": "Connect to it from this PC",
+        "login": "Open PowerShell (press Start and type PowerShell) and run:",
+        "username": "Username you chose",
+        "loginHint": "The first time, type yes when it asks about the fingerprint, then the password you chose. Not found? Wait another minute, and check the PC is on the same Wi-Fi.",
+        "installTitle": "Install Counter Pay on the Pi",
+        "panel": "Your panel",
+        "panels": {
+          "epd2in13_V4": "2.13\" black and white (V4)",
+          "epd2in13b_V4": "2.13\" black, white and red (V4)",
+          "epd4in2_V2": "4.2\" black and white (V2)",
+          "epd7in5_V2": "7.5\" black and white (V2)"
+        },
+        "mounted": "Mounted",
+        "upright": "Upright, like a standee",
+        "wide": "Wide",
+        "installHint": "Paste it into the same PowerShell window and press Enter. It takes a few minutes. If it says SPI was turned on, type sudo reboot and wait a minute. The panel's model is printed on the back of the panel or its HAT.",
+        "pairTitle": "Pair it",
+        "pair": "The panel shows Counter Pay with a 6-digit code. Pick the display in the list above, type the code and press Pair."
+      },
+      "esp": {
+        "summary": "Setting up a new ESP32 board? Follow these steps",
+        "wireTitle": "Wire the panel to the board",
+        "wire": "Eight wires from the panel's small 8-pin connector to the ESP32:",
+        "panelPin": "Panel",
+        "boardPin": "ESP32",
+        "wireHint": "Power the panel from 3V3, not 5V. A ninth pin, PWR, also goes to 3V3. If the HAT has an interface switch, set it to 4-line SPI.",
+        "moreWiring": "More about wiring",
+        "downloadTitle": "Download the firmware",
+        "download": "The ready-made firmware for the panel chosen above. Pick the right panel first.",
+        "downloadButton": "Download {{file}}",
+        "noFirmware": "There is no ready-made firmware for this panel. Choose one of the black and white Waveshare panels: 2.13\" V4, 4.2\" or 7.5\".",
+        "flashTitle": "Write it to the board",
+        "flashOff": "Turn this display off with its switch above, so Counter Pay lets go of the board's USB port.",
+        "flashOpen": "Open Espressif's free flasher in Chrome or Edge:",
+        "flasher": "ESP Tool",
+        "flashConnect": "Plug the board in by USB, press Connect, and choose its port (it is called USB-SERIAL CH340 or CP210x). No port? Install the driver for the board's USB chip, or try another cable: some carry power only.",
+        "flashProgram": "Set Flash Address to 0x0, choose the file you downloaded, and press Program.",
+        "flashBoot": "If it waits at Connecting, hold the board's BOOT button until writing starts. When it finishes, press EN (or RST) once.",
+        "connectTitle": "Turn this display back on",
+        "connect": "The panel shows Counter Pay · Waiting for the PC, and within a few seconds this display turns Connected."
+      }
+    },
     "common": {
       "back": "Back",
       "next": "Next"
@@ -218,7 +276,6 @@
         }
       },
       "usbPanelSilent": "The board is on {{port}}, but its panel isn't drawing. Check the wires to the panel, especially VCC, GND and BUSY (see HARDWARE.md).",
-      "usbFirmware": "Not found? Flash the Counter Pay firmware first (see HARDWARE.md), and close any other program using the port, like the Arduino serial monitor.",
       "kind": {
         "simulator": "Simulator",
         "window": "Another monitor",

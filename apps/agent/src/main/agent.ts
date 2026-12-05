@@ -119,6 +119,8 @@ export class Agent {
   private island: InfoIslandWindow | null = null;
   private islandWarm: NodeJS.Timeout | null = null;
   private islandPreviewEnd: NodeJS.Timeout | null = null;
+  /** Read once from package.json; undefined until then. */
+  private repo: string | null | undefined;
   private tray: AppTray | null = null;
   private showing: Promise<ShowOutcome> = Promise.resolve({ acked: [], reach: 'simulatorOnly' });
   private serverError: AppSnapshot['serverError'] = null;
@@ -451,15 +453,23 @@ export class Agent {
   }
 
   /** The GitHub releases page, from the repository field of the app's package.json. */
-  private releaseUrl(version: string): string | null {
+  /** "owner/name" of the GitHub repository in package.json, the only place the code names it. */
+  private projectRepo(): string | null {
+    if (this.repo !== undefined) return this.repo;
     try {
       const pkg = JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')) as { repository?: string | { url?: string } };
       const repository = typeof pkg.repository === 'string' ? pkg.repository : pkg.repository?.url;
       const match = repository ? /github(?:\.com[/:]|:)([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(repository) : null;
-      return match ? `https://github.com/${match[1]}/releases/tag/v${version}` : null;
+      this.repo = match?.[1] ?? null;
     } catch {
-      return null;
+      this.repo = null;
     }
+    return this.repo;
+  }
+
+  private releaseUrl(version: string): string | null {
+    const repo = this.projectRepo();
+    return repo ? `https://github.com/${repo}/releases/tag/v${version}` : null;
   }
 
   // ---------- Config, content and displays ----------
@@ -647,6 +657,7 @@ export class Agent {
     const today = startOfDay(Date.now());
     return {
       version: app.getVersion(),
+      project: this.projectRepo(),
       config,
       scene: sceneView(this.machine.current),
       displays: config.displays.map((display) => ({
