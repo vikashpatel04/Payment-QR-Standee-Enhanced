@@ -38,4 +38,4 @@ It refuses to publish if the tag doesn't match the version in `apps/agent/packag
 ## Rules
 
 - Don't replace a published release's files: `latest.yml` holds the installer's SHA-512, so the two must come from the same build.
-- Releases aren't code-signed yet, so Windows SmartScreen warns on a fresh install (**More info → Run anyway**). Updates install silently. Signing is still to do: [SignPath Foundation](https://signpath.org) signs open-source projects for free, after an application by the project's owner.
+- Releases aren't code-signed yet, so Windows SmartScreen warns on a fresh install (**More info → Run anyway**). Updates install silently. Signing through SignPath Foundation is applied for: see the [code signing policy](CODE_SIGNING.md). When it starts, update that page, the line the Release workflow adds to the notes, and the README.

@@ -60,6 +60,7 @@ Start with a phone. Change later in **Displays → Add display**; Counter Pay se
 
 - [Guide](docs/GUIDE.md): every feature, and what to do when something doesn't work
 - [Security and privacy](docs/SECURITY.md)
+- [Code signing policy](docs/CODE_SIGNING.md): free code signing by SignPath Foundation, applied for
 - [Build or change it yourself](docs/CONTRIBUTING.md)
 
 [MIT License](LICENSE)

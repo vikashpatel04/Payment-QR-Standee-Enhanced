@@ -129,7 +129,14 @@ jobs:
           dir="apps/agent/release/$VERSION"
           notes="docs/releases/v$VERSION.md"
           args=(--title "Counter Pay $VERSION")
-          if [ -f "$notes" ]; then args+=(--notes-file "$notes"); else args+=(--generate-notes); fi
+          # SignPath Foundation asks for this on every download page. Update it with docs/CODE_SIGNING.md.
+          signing="[Code signing policy]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/main/docs/CODE_SIGNING.md): free code signing provided by SignPath.io, certificate by SignPath Foundation (applied for; this release isn't signed yet)."
+          if [ -f "$notes" ]; then
+            { cat "$notes"; printf '\n---\n\n%s\n' "$signing"; } > "$RUNNER_TEMP/notes.md"
+            args+=(--notes-file "$RUNNER_TEMP/notes.md")
+          else
+            args+=(--generate-notes --notes "$signing")
+          fi
           # A version like 0.2.0-beta.1 goes to the Beta channel only.
           if [[ "$VERSION" == *-* ]]; then args+=(--prerelease); else args+=(--latest); fi
           gh release create "v$VERSION" \
