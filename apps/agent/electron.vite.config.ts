@@ -2,9 +2,9 @@ import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
 import { defineConfig } from 'electron-vite';
 
-// Workspace packages are TypeScript sources and electron-store is ESM-only, so both are
+// Workspace packages are TypeScript sources; electron-store and esptool-js are ESM-only. All are
 // bundled into the main process. Native modules (better-sqlite3, koffi) stay external.
-const bundled = ['@counterpay/core', '@counterpay/drivers', '@counterpay/plugins', 'electron-store'];
+const bundled = ['@counterpay/core', '@counterpay/drivers', '@counterpay/plugins', 'electron-store', 'esptool-js'];
 
 const alias = {
   '@shared': resolve(__dirname, 'src/shared'),

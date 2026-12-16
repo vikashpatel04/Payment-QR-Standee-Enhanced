@@ -10,12 +10,17 @@ export const SERIAL_BAUD = 460800;
  */
 const USB_SERIAL_VENDORS = new Set(['1a86', '10c4', '0403', '303a', '0525', '1d6b']);
 
+/** The ones an ESP32 board can have: not the Raspberry Pi's. */
+const BOARD_VENDORS = new Set(['1a86', '10c4', '0403', '303a']);
+
 const PROBE_MS = 3_500;
 
 export interface PortInfo {
   path: string;
   label: string;
   usbSerial: boolean;
+  /** Could be an ESP32 board waiting for its firmware. */
+  board: boolean;
 }
 
 /**
@@ -42,10 +47,24 @@ export async function listPorts(): Promise<PortInfo[]> {
     path: p.path,
     label: (p as { friendlyName?: string }).friendlyName ?? p.manufacturer ?? p.path,
     usbSerial: USB_SERIAL_VENDORS.has((p.vendorId ?? '').toLowerCase()),
+    board: BOARD_VENDORS.has((p.vendorId ?? '').toLowerCase()),
   }));
 }
 
+/** Ports lent to something else (writing firmware), which a display must not open meanwhile. */
+const lent = new Set<string>();
+const inUse = new Map<string, SerialPort>();
+
+/** Lets go of a port and stays off it until the returned function is called. */
+export async function lendPort(path: string): Promise<() => void> {
+  lent.add(path);
+  const port = inUse.get(path);
+  if (port) await closePort(port);
+  return () => lent.delete(path);
+}
+
 function openPort(path: string): Promise<SerialPort> {
+  if (lent.has(path)) return Promise.reject(new Error(`${path} is being used to set up a board`));
   return new Promise((resolve, reject) => {
     const port = new SerialPort({ path, baudRate: SERIAL_BAUD, autoOpen: false });
     port.open((error) => (error ? reject(error) : resolve(port)));
@@ -119,6 +138,10 @@ export const serialPorts: SerialPorts = {
   },
   async open(path) {
     const port = await openPort(path);
+    inUse.set(path, port);
+    port.once('close', () => {
+      if (inUse.get(path) === port) inUse.delete(path);
+    });
     onHello(port, () => void remember(path).catch(() => {}));
     return wrap(port);
   },

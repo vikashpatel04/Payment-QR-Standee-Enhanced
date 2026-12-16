@@ -33,6 +33,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileS
 import { extname, join } from 'node:path';
 import {
   type AppSnapshot,
+  type BoardFlashResult,
   type ConfigPatch,
   type DisplayReach,
   type HistoryFilter,
@@ -42,6 +43,8 @@ import {
   type IslandPreviewResult,
   type IslandState,
   type PayeeImportResult,
+  type PiSetupRequest,
+  type PiSetupResult,
   type PopupOpenInfo,
   type SceneView,
   type SubmitResult,
@@ -52,12 +55,13 @@ import { secrets, ConfigStore } from './config-store';
 import { ElectronWindowHost, listMonitors } from './display-windows';
 import { DisplayManager, type ShowOutcome } from './displays';
 import { OffscreenFrameRenderer } from './frame-renderer';
-import { listPorts, serialPorts } from './serial-ports';
+import { lendPort, listPorts, serialPorts } from './serial-ports';
 import { discover, DisplayRefused, keyWorks, pair, unpair, wifiPorts } from './wifi-displays';
 import { HistoryDb } from './history';
 import { t } from './i18n';
 import { logDir } from './log';
-import { displayPageDir, userDir } from './paths';
+import { displayPageDir, firmwarePath, PI_FILES, piFilesDir, userDir } from './paths';
+import { PI_PANELS } from '../shared/pi-panels';
 import type { Platform } from './platform';
 import { LanServer, LocalServer } from './server';
 import { Shortcuts } from './shortcuts';
@@ -757,6 +761,89 @@ export class Agent {
     }
   }
 
+  // ---------- Set up my Pi ----------
+
+  private settingUpPi = false;
+
+  private async setUpPi(request: PiSetupRequest): Promise<PiSetupResult> {
+    if (this.settingUpPi) return { ok: false, reason: 'running' };
+    this.settingUpPi = true;
+    // Loaded only now: few shops ever set up a Pi, and every start would pay for it.
+    const { PiSetupError, setUpPi } = await import('./pi-setup');
+    const wifiDisplay = (device: string) => this.config.get().displays.find((d) => d.driver === 'wifi-frame' && d.device === device);
+    try {
+      const files = Object.fromEntries(PI_FILES.map((name) => [name, readFileSync(join(piFilesDir(), name), 'utf8')]));
+      const pi = await setUpPi(request, {
+        files,
+        onStep: (step) => this.main.send(IPC.piStep, step),
+        knows: (id) => wifiDisplay(id) !== undefined || (this.state.get('wifiKeys') ?? {})[id] !== undefined,
+      });
+      const panel = { profile: PI_PANELS[request.panel], rotation: request.rotation, enabled: true };
+      if (request.link === 'usb') return { ok: true, link: 'usb', displayId: this.usePiOverUsb(panel) };
+
+      let displayId = wifiDisplay(pi.id)?.id;
+      if (!displayId || pi.code) {
+        // The panel takes seconds to draw its first screen; pairing works as soon as it listens.
+        // A display paired before and removed here answers to its kept key, whatever the code.
+        const paired = await this.pairWifi(pi.host, pi.code ?? '000000');
+        if (!paired.ok) return { ok: false, reason: 'pairing' };
+        displayId = paired.displayId;
+      }
+      this.config.update({ displays: this.config.get().displays.map((d) => (d.id === displayId ? { ...d, ...panel } : d)) });
+      return { ok: true, link: 'wifi', displayId };
+    } catch (error) {
+      const failure = error instanceof PiSetupError ? error : new PiSetupError('install', (error as Error).message);
+      console.error(`[pi] set-up failed: ${failure.reason}`, failure.log ?? '');
+      return { ok: false, reason: failure.reason, ...(failure.log ? { log: failure.log } : {}) };
+    } finally {
+      this.settingUpPi = false;
+    }
+  }
+
+  // ---------- Set up my board ----------
+
+  private flashing = false;
+
+  private async flashBoard(displayId: string, path: string): Promise<BoardFlashResult> {
+    if (this.flashing) return { ok: false, reason: 'running' };
+    const display = this.config.get().displays.find((d) => d.id === displayId && d.driver === 'serial-frame');
+    const file = display && /^[\w-]+$/.test(display.profile ?? '') ? firmwarePath(display.profile!) : null;
+    if (!display || !file || !existsSync(file)) return { ok: false, reason: 'noFirmware' };
+    // Only a port that is listed as a possible board, whatever the window asked for.
+    if (!(await listPorts()).some((p) => p.path === path && p.board)) return { ok: false, reason: 'port' };
+    this.flashing = true;
+    const { BoardFlashError, flashBoard } = await import('./board-flash');
+    const giveBack = await lendPort(path);
+    try {
+      await flashBoard(path, readFileSync(file), (done) => this.main.send(IPC.boardProgress, done));
+      // The board says hello within seconds; make sure this display is on and looks there.
+      const port = display.port === path ? path : 'auto';
+      this.config.update({ displays: this.config.get().displays.map((d) => (d.id === displayId ? { ...d, enabled: true, port } : d)) });
+      return { ok: true };
+    } catch (error) {
+      const failure = error instanceof BoardFlashError ? error : new BoardFlashError('write', (error as Error).message);
+      console.error(`[board] set-up failed: ${failure.reason}`, failure.log ?? '');
+      return { ok: false, reason: failure.reason, ...(failure.log ? { log: failure.log } : {}) };
+    } finally {
+      giveBack();
+      this.flashing = false;
+    }
+  }
+
+  /** The USB display this PC already has, or a new one, set to the Pi's panel. */
+  private usePiOverUsb(panel: Pick<DisplayConfig, 'profile' | 'rotation' | 'enabled'>): string {
+    const displays = this.config.get().displays;
+    const existing = displays.find((d) => d.driver === 'serial-frame');
+    if (existing) {
+      this.config.update({ displays: displays.map((d) => (d.id === existing.id ? { ...d, ...panel } : d)) });
+      return existing.id;
+    }
+    let n = 1;
+    while (displays.some((d) => d.id === `usb-${n}`)) n += 1;
+    this.config.update({ displays: [...displays, { id: `usb-${n}`, driver: 'serial-frame', name: t('app.displays.kind.serial-frame'), port: 'auto', ...panel }] });
+    return `usb-${n}`;
+  }
+
   /**
    * Removes a display. A Wi-Fi display is told to forget this PC first, and is only removed
    * once it has; if it can't be reached, it stays, unless `force` (then its key is kept, so
@@ -909,6 +996,8 @@ export class Agent {
     });
     handle(IPC.wifiPair, (address: string, code: string) => this.pairWifi(String(address), String(code)));
     handle(IPC.wifiForget, (id: string, force?: boolean) => this.forgetWifi(String(id), force === true));
+    handle(IPC.boardFlash, (displayId: string, port: string) => this.flashBoard(String(displayId), String(port)));
+    handle(IPC.piSetUp, (request: PiSetupRequest) => this.setUpPi(request));
     handle(IPC.updateCheck, () => this.updater.check());
     handle(IPC.updateInstall, () => this.installUpdate());
     handle(IPC.whatsNewDismiss, () => {

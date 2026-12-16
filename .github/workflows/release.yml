@@ -18,10 +18,10 @@ concurrency:
 
 jobs:
   firmware:
-    # Ready-made ESP32 firmware for every supported panel, attached to the release, so a shop can
-    # write it with Espressif's web flasher instead of building it (docs/HARDWARE.md). One file per
-    # panel, merged to be written at address 0x0. Keep the list in step with ESP_PANELS in
-    # apps/agent/src/renderer/app/components/SetupGuide.tsx.
+    # Ready-made ESP32 firmware for every supported panel: bundled in the app, whose "Set up my
+    # board" button writes it, and attached to the release for doing it by hand (docs/HARDWARE.md).
+    # One file per panel, merged to be written at address 0x0. Keep the list in step with ESP_PANELS
+    # in apps/agent/src/renderer/app/components/SetupGuide.tsx and with self-test.ts.
     name: ESP32 firmware
     runs-on: ubuntu-latest
     steps:
@@ -89,6 +89,11 @@ jobs:
 
       - run: pnpm test
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: esp32-firmware
+          path: apps/agent/resources/firmware
+
       - name: Build the installer
         run: |
           pnpm --filter @counterpay/display build
@@ -101,6 +106,7 @@ jobs:
           report=$("apps/agent/release/${{ steps.version.outputs.version }}/win-unpacked/Counter Pay.exe" --self-test)
           echo "$report"
           echo "$report" | grep -q '"ok":true'
+          echo "$report" | grep -q '"firmware":"3"'
 
       - name: Keep the build (dry run)
         if: github.ref_type != 'tag'
@@ -112,12 +118,6 @@ jobs:
             apps/agent/release/${{ steps.version.outputs.version }}/counter-pay-setup-*.exe.blockmap
             apps/agent/release/${{ steps.version.outputs.version }}/latest.yml
           retention-days: 7
-
-      - uses: actions/download-artifact@v4
-        if: github.ref_type == 'tag'
-        with:
-          name: esp32-firmware
-          path: firmware-out
 
       - name: Publish the release
         if: github.ref_type == 'tag'
@@ -135,5 +135,5 @@ jobs:
             "$dir/counter-pay-setup-$VERSION.exe" \
             "$dir/counter-pay-setup-$VERSION.exe.blockmap" \
             "$dir/latest.yml" \
-            firmware-out/*.bin \
+            apps/agent/resources/firmware/*.bin \
             --verify-tag "${args[@]}"

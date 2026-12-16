@@ -1,5 +1,5 @@
 import { type DisplayConfig, frameProfiles, type Rotation } from '@counterpay/core';
-import type { AppSnapshot, DisplayView, WifiDisplayFound, WifiPairResult } from '@shared/api';
+import type { AppSnapshot, DisplayView, PiLink, SerialPortInfo, WifiDisplayFound, WifiPairResult } from '@shared/api';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../shared/api';
@@ -48,7 +48,7 @@ function NameField({ view, snapshot }: { view: DisplayView; snapshot: AppSnapsho
 export function UsbSettings({ view, snapshot }: { view: DisplayView; snapshot: AppSnapshot }) {
   const { t } = useTranslation();
   const { config, status } = view;
-  const [ports, setPorts] = useState<Array<{ path: string; label: string; usbSerial: boolean }>>([]);
+  const [ports, setPorts] = useState<SerialPortInfo[]>([]);
   const refresh = () => void api.app.listSerialPorts().then(setPorts);
   useEffect(refresh, []);
   const connected = status.state === 'connected';
@@ -104,7 +104,7 @@ export function UsbSettings({ view, snapshot }: { view: DisplayView; snapshot: A
               : null}
       </div>
       {!connected && (
-        <EspSetupGuide project={snapshot.project} version={snapshot.version} profile={config.profile ?? 'waveshare-2in13-v4'} startOpen={false} />
+        <EspSetupGuide project={snapshot.project} version={snapshot.version} displayId={config.id} profile={config.profile ?? 'waveshare-2in13-v4'} startOpen={false} />
       )}
     </div>
   );
@@ -149,14 +149,17 @@ function WifiSettings({ view, snapshot }: { view: DisplayView; snapshot: AppSnap
   );
 }
 
-/** Finds displays on the shop network and pairs one with the code on its screen. */
-export function WifiPairing({ snapshot, onClose, onPaired = onClose }: { snapshot: AppSnapshot; onClose: () => void; onPaired?: () => void }) {
+/** Adds a Raspberry Pi (or another Wi-Fi display): set a new one up, or pair one that already shows its code. */
+export function WifiPairing({ onClose, onPaired }: { onClose: () => void; onPaired: (link: PiLink) => void }) {
   const { t } = useTranslation();
   const [found, setFound] = useState<WifiDisplayFound[] | null>(null);
   const [address, setAddress] = useState('');
   const [code, setCode] = useState('');
+  const [byHand, setByHand] = useState(false);
+  const [settingUp, setSettingUp] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Extract<WifiPairResult, { ok: false }>['reason'] | null>(null);
+  const waiting = found?.filter((d) => !d.added) ?? [];
 
   useEffect(() => {
     let alive = true;
@@ -177,7 +180,7 @@ export function WifiPairing({ snapshot, onClose, onPaired = onClose }: { snapsho
     setError(null);
     const result = await api.app.wifi.pair(address, code);
     setBusy(false);
-    if (result.ok) onPaired();
+    if (result.ok) onPaired('wifi');
     else setError(result.reason);
   };
 
@@ -190,53 +193,60 @@ export function WifiPairing({ snapshot, onClose, onPaired = onClose }: { snapsho
         </button>
       </div>
       <div className={ui.stack}>
-        <p className={ui.small}>{t('app.displays.wifi.lead')}</p>
+        {!settingUp &&
+          waiting.map((d) => (
+            <button
+              key={d.id}
+              type="button"
+              className={address === d.address ? styles.choiceOn : styles.choice}
+              onClick={() => {
+                setAddress(d.address);
+                setError(null);
+              }}
+            >
+              <span className={styles.choiceTitle}>
+                {d.name} · {d.w} × {d.h}
+              </span>
+              <span className={ui.small}>
+                {d.address} · {t(d.paired ? 'app.displays.wifi.pairedElsewhere' : 'app.displays.wifi.ready')}
+              </span>
+            </button>
+          ))}
+        {!settingUp && (waiting.length > 0 || byHand) && (
+          <>
+            <p className={ui.small}>{t('app.displays.wifi.lead')}</p>
+            <div className={ui.row} style={{ alignItems: 'flex-end' }}>
+              <label className={ui.field}>
+                <span className={ui.label}>{t('app.displays.wifi.address')}</span>
+                <input className={ui.input} value={address} placeholder="counterpay.local" onChange={(e) => setAddress(e.target.value)} />
+              </label>
+              <label className={ui.field}>
+                <span className={ui.label}>{t('app.displays.wifi.code')}</span>
+                <input
+                  className={ui.input}
+                  value={code}
+                  inputMode="numeric"
+                  maxLength={6}
+                  placeholder="000000"
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+                  onKeyDown={(e) => e.key === 'Enter' && address && code.length === 6 && void pair()}
+                />
+              </label>
+              <button type="button" className={ui.primary} disabled={busy || !address || code.length !== 6} onClick={() => void pair()}>
+                {t(busy ? 'app.displays.wifi.pairing' : 'app.displays.wifi.pair')}
+              </button>
+            </div>
+          </>
+        )}
+        {!settingUp && error && <div className={ui.bannerBad}>{t(`app.displays.wifi.error.${error}`)}</div>}
         {found === null && <div className={ui.small}>{t('app.displays.wifi.searching')}</div>}
-        {found?.length === 0 && <div className={ui.small}>{t('app.displays.wifi.none')}</div>}
-        {found?.map((d) => (
-          <button
-            key={d.id}
-            type="button"
-            className={address === d.address ? styles.choiceOn : styles.choice}
-            disabled={d.added}
-            onClick={() => {
-              setAddress(d.address);
-              setError(null);
-            }}
-          >
-            <span className={styles.choiceTitle}>
-              {d.name} · {d.w} × {d.h}
-            </span>
-            <span className={ui.small}>
-              {d.address} ·{' '}
-              {t(d.added ? 'app.displays.wifi.added' : d.paired ? 'app.displays.wifi.pairedElsewhere' : 'app.displays.wifi.ready')}
-            </span>
+        {/* Opens by itself when nothing is waiting to pair: probably a brand-new Pi. */}
+        {found !== null && <PiSetupGuide startOpen={waiting.length === 0} onBusy={setSettingUp} onDone={onPaired} />}
+        {found !== null && !settingUp && waiting.length === 0 && !byHand && (
+          <button type="button" className={ui.ghost} style={{ alignSelf: 'flex-start' }} onClick={() => setByHand(true)}>
+            {t('app.displays.wifi.byHand')}
           </button>
-        ))}
-        <div className={ui.row} style={{ alignItems: 'flex-end' }}>
-          <label className={ui.field}>
-            <span className={ui.label}>{t('app.displays.wifi.address')}</span>
-            <input className={ui.input} value={address} placeholder="raspberrypi.local or 192.168.1.20" onChange={(e) => setAddress(e.target.value)} />
-          </label>
-          <label className={ui.field}>
-            <span className={ui.label}>{t('app.displays.wifi.code')}</span>
-            <input
-              className={ui.input}
-              value={code}
-              inputMode="numeric"
-              maxLength={6}
-              placeholder="000000"
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-              onKeyDown={(e) => e.key === 'Enter' && address && code.length === 6 && void pair()}
-            />
-          </label>
-          <button type="button" className={ui.primary} disabled={busy || !address || code.length !== 6} onClick={() => void pair()}>
-            {t(busy ? 'app.displays.wifi.pairing' : 'app.displays.wifi.pair')}
-          </button>
-        </div>
-        {error && <div className={ui.bannerBad}>{t(`app.displays.wifi.error.${error}`)}</div>}
-        {/* Opens by itself when the first search finds nothing: probably a brand-new Pi. */}
-        {found !== null && <PiSetupGuide project={snapshot.project} version={snapshot.version} startOpen={found.length === 0} />}
+        )}
       </div>
     </div>
   );
@@ -431,7 +441,7 @@ export function Displays({ snapshot }: { snapshot: AppSnapshot }) {
           )}
         </div>
       </header>
-      {pairing && <WifiPairing snapshot={snapshot} onClose={() => setPairing(false)} />}
+      {pairing && <WifiPairing onClose={() => setPairing(false)} onPaired={() => setPairing(false)} />}
       {snapshot.config.displays.map((view) => {
         const display = snapshot.displays.find((d) => d.config.id === view.id);
         return display ? <DisplayCard key={view.id} view={display} snapshot={snapshot} /> : null;

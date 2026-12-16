@@ -126,7 +126,7 @@ function Display({ snapshot, next, back }: { snapshot: AppSnapshot; next: () => 
     choice === 'web' && web ? (
       <PhonePairing urls={snapshot.lanUrls} code={web.config.pairingCode ?? ''} paired={web.status.clients} />
     ) : choice === 'wifi' && !chosen ? (
-      <WifiPairing snapshot={snapshot} onClose={() => setChoice(null)} onPaired={() => {}} />
+      <WifiPairing onClose={() => setChoice(null)} onPaired={(link) => setChoice(link)} />
     ) : choice === 'usb' && chosen ? (
       <div className={ui.card}>
         <UsbSettings view={chosen} snapshot={snapshot} />

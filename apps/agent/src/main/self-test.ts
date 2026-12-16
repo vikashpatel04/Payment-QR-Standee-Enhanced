@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { SerialPort } from 'serialport';
-import { displayPageDir, iconPath, preloadPath, rendererUrl } from './paths';
+import { displayPageDir, firmwarePath, iconPath, PI_FILES, piFilesDir, preloadPath, rendererUrl } from './paths';
 import { loadPlatform } from './platform';
 
 export interface SelfTestReport {
@@ -41,6 +41,18 @@ export async function selfTest(): Promise<SelfTestReport> {
   const platform = await loadPlatform();
   checks.focusHelpers = process.platform !== 'win32' || platform.name === 'win32';
   if (platform.name === 'win32') checks.foregroundCaptured = platform.captureForeground() !== undefined;
+
+  try {
+    checks.piSetup = typeof (await import('./pi-setup')).setUpPi === 'function';
+    checks.boardFlash = typeof (await import('./board-flash')).flashBoard === 'function';
+  } catch (error) {
+    checks.piSetup = false;
+    checks.piSetupError = (error as Error).message;
+  }
+  checks.piFiles = PI_FILES.every((name) => existsSync(join(piFilesDir(), name)));
+
+  // Absent from local builds, so it doesn't fail them; the release workflow insists on all of them.
+  checks.firmware = String(['waveshare-2in13-v4', 'waveshare-4in2', 'waveshare-7in5'].filter((panel) => existsSync(firmwarePath(panel))).length);
 
   const renderer = rendererUrl('popup');
   checks.renderer = 'file' in renderer ? existsSync(renderer.file) : true;

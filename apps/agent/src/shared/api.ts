@@ -9,6 +9,7 @@ import type {
   ShortcutWarning,
 } from '@counterpay/core';
 import type { DriverStatus } from '@counterpay/drivers';
+import type { PiPanel } from './pi-panels';
 
 /**
  * The typed bridge between the agent (main process) and its windows. The preload
@@ -219,7 +220,7 @@ export interface CounterPayApi {
     /** Opens the folder with counter-pay.log, for reporting a problem. */
     openLogs(): void;
     /** COM ports, for choosing a USB display's port. */
-    listSerialPorts(): Promise<Array<{ path: string; label: string; usbSerial: boolean }>>;
+    listSerialPorts(): Promise<SerialPortInfo[]>;
     wifi: {
       /** Displays that answered on the shop network in the last moment. */
       discover(): Promise<WifiDisplayFound[]>;
@@ -230,6 +231,17 @@ export interface CounterPayApi {
        * reached it stays, unless `force`.
        */
       forget(displayId: string, force?: boolean): Promise<{ ok: true } | { ok: false; reason: 'unreachable' }>;
+    };
+    pi: {
+      /** Installs the display on a Raspberry Pi over SSH, then adds it. Takes minutes; one at a time. */
+      setUp(request: PiSetupRequest): Promise<PiSetupResult>;
+      onStep(callback: (step: PiSetupStep) => void): () => void;
+    };
+    board: {
+      /** Writes the ready-made firmware for this USB display's panel to the ESP32 on `port`. */
+      flash(displayId: string, port: string): Promise<BoardFlashResult>;
+      /** 0 to 1 while writing. */
+      onProgress(callback: (done: number) => void): () => void;
     };
     restoreConfig(): Promise<{ restored: boolean; error?: string }>;
     updates: {
@@ -273,6 +285,40 @@ export type WifiPairResult =
   | { ok: true; displayId: string }
   | { ok: false; reason: 'code' | 'paired' | 'busy' | 'key' | 'unreachable' | 'address' };
 
+/** How a Raspberry Pi display reaches this PC. */
+export type PiLink = 'wifi' | 'usb';
+
+export interface PiSetupRequest {
+  /** The Pi's name ("counterpay") or address. */
+  host: string;
+  user: string;
+  /** Used to sign in and for `sudo`, then forgotten. */
+  password: string;
+  panel: PiPanel;
+  rotation: 0 | 90;
+  link: PiLink;
+}
+
+/** In the order they happen; `restart` only when the Pi needs one. */
+export const PI_SETUP_STEPS = ['connect', 'packages', 'panel', 'program', 'restart', 'pair'] as const;
+export type PiSetupStep = (typeof PI_SETUP_STEPS)[number];
+
+export type PiSetupFailure = 'address' | 'unreachable' | 'noSsh' | 'login' | 'sudo' | 'install' | 'lost' | 'restart' | 'pairing' | 'running';
+
+export type PiSetupResult = { ok: true; link: PiLink; displayId: string } | { ok: false; reason: PiSetupFailure; log?: string };
+
+export interface SerialPortInfo {
+  path: string;
+  label: string;
+  usbSerial: boolean;
+  /** Could be an ESP32 board waiting for its firmware. */
+  board: boolean;
+}
+
+export type BoardFlashFailure = 'noFirmware' | 'port' | 'noAnswer' | 'wrongChip' | 'write' | 'running';
+
+export type BoardFlashResult = { ok: true } | { ok: false; reason: BoardFlashFailure; log?: string };
+
 export const IPC = {
   popupOpen: 'popup:open',
   popupSubmit: 'popup:submit',
@@ -301,6 +347,10 @@ export const IPC = {
   wifiDiscover: 'wifi:discover',
   wifiPair: 'wifi:pair',
   wifiForget: 'wifi:forget',
+  piSetUp: 'pi:set-up',
+  piStep: 'pi:step',
+  boardFlash: 'board:flash',
+  boardProgress: 'board:progress',
   restoreConfig: 'app:restore-config',
   updateCheck: 'update:check',
   updateInstall: 'update:install',

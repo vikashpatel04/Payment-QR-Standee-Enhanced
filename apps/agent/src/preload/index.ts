@@ -44,6 +44,14 @@ const api: CounterPayApi = {
       pair: (address, code) => ipcRenderer.invoke(IPC.wifiPair, address, code),
       forget: (displayId, force) => ipcRenderer.invoke(IPC.wifiForget, displayId, force),
     },
+    pi: {
+      setUp: (request) => ipcRenderer.invoke(IPC.piSetUp, request),
+      onStep: (callback) => subscribe(IPC.piStep, callback),
+    },
+    board: {
+      flash: (displayId, port) => ipcRenderer.invoke(IPC.boardFlash, displayId, port),
+      onProgress: (callback) => subscribe(IPC.boardProgress, callback),
+    },
     restoreConfig: () => ipcRenderer.invoke(IPC.restoreConfig),
     updates: {
       check: () => ipcRenderer.invoke(IPC.updateCheck),

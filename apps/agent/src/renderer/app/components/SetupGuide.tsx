@@ -1,40 +1,15 @@
-import { useState } from 'react';
+import { type BoardFlashResult, PI_SETUP_STEPS, type PiLink, type PiSetupFailure, type PiSetupResult, type PiSetupStep, type SerialPortInfo } from '@shared/api';
+import { PI_PANELS, type PiPanel } from '@shared/pi-panels';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { api } from '../../shared/api';
 import ui from '../ui.module.css';
 import styles from './setup-guide.module.css';
-
-/** Waveshare panels the Raspberry Pi display knows, by their driver name. */
-const PI_PANELS = ['epd2in13_V4', 'epd2in13b_V4', 'epd4in2_V2', 'epd7in5_V2'] as const;
 
 /** Panels with ready-made ESP32 firmware in every release (firmware/frame-generic environments). */
 const ESP_PANELS = new Set(['waveshare-2in13-v4', 'waveshare-4in2', 'waveshare-7in5']);
 
-/** Espressif's own flasher, which runs in Chrome or Edge. */
-const WEB_FLASHER = 'https://espressif.github.io/esptool-js/';
 const PI_IMAGER = 'https://www.raspberrypi.com/software/';
-
-/** A command to copy and paste, with a Copy button. */
-function CopyBox({ text }: { text: string }) {
-  const { t } = useTranslation();
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // The text stays selectable for copying by hand.
-    }
-  };
-  return (
-    <div className={styles.copyBox}>
-      <code className={styles.code}>{text}</code>
-      <button type="button" className={ui.button} onClick={() => void copy()}>
-        {t(copied ? 'app.boardSetup.copied' : 'app.boardSetup.copy')}
-      </button>
-    </div>
-  );
-}
 
 function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
   return (
@@ -61,14 +36,37 @@ function Guide({ summary, startOpen, children }: { summary: string; startOpen: b
   );
 }
 
-/** From a new Raspberry Pi and an e-Paper HAT to a display waiting to pair. */
-export function PiSetupGuide({ project, version, startOpen }: { project: string | null; version: string; startOpen: boolean }) {
+const PASSWORD_HELP: PiSetupFailure[] = ['login', 'sudo'];
+
+/** From a new Raspberry Pi and an e-Paper HAT to a working display: the app does everything after the SD card. */
+export function PiSetupGuide({ startOpen, onBusy, onDone }: { startOpen: boolean; onBusy: (busy: boolean) => void; onDone: (link: PiLink) => void }) {
   const { t } = useTranslation();
+  const [host, setHost] = useState('counterpay');
   const [user, setUser] = useState('pi');
-  const [panel, setPanel] = useState<(typeof PI_PANELS)[number]>('epd2in13_V4');
+  const [password, setPassword] = useState('');
+  const [panel, setPanel] = useState<PiPanel>('epd2in13_V4');
   const [rotation, setRotation] = useState<0 | 90>(90);
-  const folder = project ? `https://raw.githubusercontent.com/${project}/v${version}/clients/raspberry-pi` : null;
-  const login = `ssh ${user.trim() || 'pi'}@counterpay.local`;
+  const [link, setLink] = useState<PiLink>('wifi');
+  const [step, setStep] = useState<PiSetupStep | null>(null);
+  const [failure, setFailure] = useState<Extract<PiSetupResult, { ok: false }> | null>(null);
+  const busy = step !== null;
+
+  useEffect(() => api.app.pi.onStep(setStep), []);
+
+  const start = async () => {
+    setFailure(null);
+    setStep('connect');
+    onBusy(true);
+    const result = await api.app.pi.setUp({ host, user, password, panel, rotation, link });
+    setStep(null);
+    onBusy(false);
+    if (result.ok) {
+      setPassword('');
+      onDone(result.link);
+    } else {
+      setFailure(result);
+    }
+  };
 
   return (
     <Guide summary={t('app.boardSetup.pi.summary')} startOpen={startOpen}>
@@ -90,46 +88,87 @@ export function PiSetupGuide({ project, version, startOpen }: { project: string 
       <Step n={2} title={t('app.boardSetup.pi.startTitle')}>
         <p className={ui.small}>{t('app.boardSetup.pi.start')}</p>
       </Step>
-      <Step n={3} title={t('app.boardSetup.pi.loginTitle')}>
-        <p className={ui.small}>{t('app.boardSetup.pi.login')}</p>
-        <label className={ui.field} style={{ maxWidth: 220 }}>
-          <span className={ui.label}>{t('app.boardSetup.pi.username')}</span>
-          <input className={ui.input} value={user} onChange={(e) => setUser(e.target.value.replace(/[^\w.-]/g, ''))} />
-        </label>
-        <CopyBox text={login} />
-        <p className={ui.small}>{t('app.boardSetup.pi.loginHint')}</p>
-      </Step>
-      <Step n={4} title={t('app.boardSetup.pi.installTitle')}>
-        <div className={ui.row}>
-          <label className={ui.field}>
-            <span className={ui.label}>{t('app.boardSetup.pi.panel')}</span>
-            <select className={ui.select} value={panel} onChange={(e) => setPanel(e.target.value as (typeof PI_PANELS)[number])}>
-              {PI_PANELS.map((p) => (
-                <option key={p} value={p}>
-                  {t(`app.boardSetup.pi.panels.${p}`)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className={ui.field}>
-            <span className={ui.label}>{t('app.boardSetup.pi.mounted')}</span>
-            <select className={ui.select} value={rotation} onChange={(e) => setRotation(Number(e.target.value) as 0 | 90)}>
-              <option value={90}>{t('app.boardSetup.pi.upright')}</option>
-              <option value={0}>{t('app.boardSetup.pi.wide')}</option>
-            </select>
-          </label>
-        </div>
-        {folder ? (
-          <CopyBox text={`curl -fsSL ${folder}/install.sh | bash -s -- --from ${folder} --panel ${panel} --rotation ${rotation}`} />
-        ) : (
-          <p className={ui.small}>{t('app.boardSetup.noProject')}</p>
-        )}
-        <p className={ui.small}>{t('app.boardSetup.pi.installHint')}</p>
-      </Step>
-      <Step n={5} title={t('app.boardSetup.pi.pairTitle')}>
-        <p className={ui.small}>{t('app.boardSetup.pi.pair')}</p>
+      <Step n={3} title={t('app.boardSetup.pi.setUpTitle')}>
+        <form
+          className={ui.stack}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void start();
+          }}
+        >
+          <fieldset className={styles.fields} disabled={busy}>
+            <label className={ui.field}>
+              <span className={ui.label}>{t('app.boardSetup.pi.host')}</span>
+              <input className={ui.input} value={host} spellCheck={false} onChange={(e) => setHost(e.target.value)} />
+            </label>
+            <label className={ui.field}>
+              <span className={ui.label}>{t('app.boardSetup.pi.username')}</span>
+              <input className={ui.input} value={user} spellCheck={false} onChange={(e) => setUser(e.target.value)} />
+            </label>
+            <label className={ui.field}>
+              <span className={ui.label}>{t('app.boardSetup.pi.password')}</span>
+              <input className={ui.input} type="password" autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} />
+            </label>
+            <label className={ui.field}>
+              <span className={ui.label}>{t('app.boardSetup.pi.panel')}</span>
+              <select className={ui.select} value={panel} onChange={(e) => setPanel(e.target.value as PiPanel)}>
+                {(Object.keys(PI_PANELS) as PiPanel[]).map((p) => (
+                  <option key={p} value={p}>
+                    {t(`app.boardSetup.pi.panels.${p}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className={ui.field}>
+              <span className={ui.label}>{t('app.boardSetup.pi.mounted')}</span>
+              <select className={ui.select} value={rotation} onChange={(e) => setRotation(Number(e.target.value) as 0 | 90)}>
+                <option value={90}>{t('app.boardSetup.pi.upright')}</option>
+                <option value={0}>{t('app.boardSetup.pi.wide')}</option>
+              </select>
+            </label>
+            <label className={ui.field}>
+              <span className={ui.label}>{t('app.boardSetup.pi.link')}</span>
+              <select className={ui.select} value={link} onChange={(e) => setLink(e.target.value as PiLink)}>
+                <option value="wifi">{t('app.boardSetup.pi.linkWifi')}</option>
+                <option value="usb">{t('app.boardSetup.pi.linkUsb')}</option>
+              </select>
+            </label>
+          </fieldset>
+          {link === 'usb' && <p className={ui.small}>{t('app.boardSetup.pi.usbHint')}</p>}
+          {busy ? (
+            <Progress at={PI_SETUP_STEPS.indexOf(step)} of={PI_SETUP_STEPS.length} text={t(`app.boardSetup.pi.step.${step}`)} />
+          ) : (
+            <button type="submit" className={ui.primary} style={{ alignSelf: 'flex-start' }} disabled={!host.trim() || !user.trim() || !password}>
+              {t(failure ? 'app.boardSetup.pi.again' : 'app.boardSetup.pi.setUp')}
+            </button>
+          )}
+          {failure && (
+            <div className={ui.bannerBad}>
+              {t(`app.boardSetup.pi.error.${failure.reason}`)}
+              {failure.log && !PASSWORD_HELP.includes(failure.reason) && (
+                <details>
+                  <summary>{t('app.boardSetup.details')}</summary>
+                  <pre className={styles.log}>{failure.log}</pre>
+                </details>
+              )}
+            </div>
+          )}
+          {!busy && !failure && <p className={ui.small}>{t('app.boardSetup.pi.passwordNote')}</p>}
+        </form>
       </Step>
     </Guide>
+  );
+}
+
+/** What is being done now, and roughly how far along it is. */
+function Progress({ at, of, text }: { at: number; of: number; text: string }) {
+  return (
+    <div className={styles.progress} role="status">
+      <div className={styles.track}>
+        <div className={styles.fill} style={{ width: `${((at + 0.5) / of) * 100}%` }} />
+      </div>
+      <span className={ui.small}>{text}</span>
+    </div>
   );
 }
 
@@ -144,11 +183,9 @@ const WIRES: Array<[string, string]> = [
   ['BUSY', 'GPIO 4'],
 ];
 
-/** From a new ESP32 board and a Waveshare panel to a USB display: wiring, firmware, connect. */
-export function EspSetupGuide({ project, version, profile, startOpen }: { project: string | null; version: string; profile: string; startOpen: boolean }) {
+/** From a new ESP32 board and a Waveshare panel to a USB display: wire it, plug it in, press one button. */
+export function EspSetupGuide({ project, version, displayId, profile, startOpen }: { project: string | null; version: string; displayId: string; profile: string; startOpen: boolean }) {
   const { t } = useTranslation();
-  const file = `counterpay-esp32-${profile}.bin`;
-  const download = project && ESP_PANELS.has(profile) ? `https://github.com/${project}/releases/download/v${version}/${file}` : null;
   const docs = project ? `https://github.com/${project}/blob/v${version}/docs/HARDWARE.md` : null;
 
   return (
@@ -180,35 +217,79 @@ export function EspSetupGuide({ project, version, profile, startOpen }: { projec
           )}
         </p>
       </Step>
-      <Step n={2} title={t('app.boardSetup.esp.downloadTitle')}>
-        {download ? (
-          <>
-            <p className={ui.small}>{t('app.boardSetup.esp.download')}</p>
-            <a className={ui.button} href={download} target="_blank" rel="noreferrer" style={{ alignSelf: 'flex-start', textDecoration: 'none' }}>
-              {t('app.boardSetup.esp.downloadButton', { file })}
-            </a>
-          </>
-        ) : (
-          <p className={ui.small}>{project ? t('app.boardSetup.esp.noFirmware') : t('app.boardSetup.noProject')}</p>
-        )}
-      </Step>
-      <Step n={3} title={t('app.boardSetup.esp.flashTitle')}>
-        <ul className={styles.list}>
-          <li>{t('app.boardSetup.esp.flashOff')}</li>
-          <li>
-            {t('app.boardSetup.esp.flashOpen')}{' '}
-            <a href={WEB_FLASHER} target="_blank" rel="noreferrer">
-              {t('app.boardSetup.esp.flasher')}
-            </a>
-          </li>
-          <li>{t('app.boardSetup.esp.flashConnect')}</li>
-          <li>{t('app.boardSetup.esp.flashProgram')}</li>
-          <li>{t('app.boardSetup.esp.flashBoot')}</li>
-        </ul>
-      </Step>
-      <Step n={4} title={t('app.boardSetup.esp.connectTitle')}>
-        <p className={ui.small}>{t('app.boardSetup.esp.connect')}</p>
+      <Step n={2} title={t('app.boardSetup.esp.setUpTitle')}>
+        {ESP_PANELS.has(profile) ? <FlashBoard displayId={displayId} /> : <p className={ui.small}>{t('app.boardSetup.esp.noFirmware')}</p>}
       </Step>
     </Guide>
+  );
+}
+
+/** Finds the board on USB and writes the firmware to it. */
+function FlashBoard({ displayId }: { displayId: string }) {
+  const { t } = useTranslation();
+  const [boards, setBoards] = useState<SerialPortInfo[]>([]);
+  const [picked, setPicked] = useState('');
+  const [progress, setProgress] = useState<number | null>(null);
+  const [result, setResult] = useState<BoardFlashResult | null>(null);
+  const busy = progress !== null;
+  const port = boards.find((b) => b.path === picked)?.path ?? boards[0]?.path;
+
+  useEffect(() => api.app.board.onProgress(setProgress), []);
+  useEffect(() => {
+    if (busy) return;
+    const look = () => void api.app.listSerialPorts().then((ports) => setBoards(ports.filter((p) => p.board)));
+    look();
+    const timer = setInterval(look, 2_000);
+    return () => clearInterval(timer);
+  }, [busy]);
+
+  const start = async () => {
+    if (!port) return;
+    setResult(null);
+    setProgress(0);
+    setResult(await api.app.board.flash(displayId, port));
+    setProgress(null);
+  };
+
+  if (busy) {
+    return <Progress at={progress * 10 - 0.5} of={10} text={t(progress > 0 ? 'app.boardSetup.esp.writing' : 'app.boardSetup.esp.connecting')} />;
+  }
+  if (result?.ok) return <p className={ui.small}>{t('app.boardSetup.esp.done')}</p>;
+  return (
+    <>
+      {boards.length === 0 ? (
+        <p className={ui.small}>{t('app.boardSetup.esp.plug')}</p>
+      ) : (
+        <>
+          <p className={ui.small}>{t('app.boardSetup.esp.replace')}</p>
+          <div className={ui.row} style={{ alignItems: 'flex-end' }}>
+            <label className={ui.field}>
+              <span className={ui.label}>{t('app.boardSetup.esp.board')}</span>
+              <select className={ui.select} value={port} onChange={(e) => setPicked(e.target.value)}>
+                {boards.map((b) => (
+                  <option key={b.path} value={b.path}>
+                    {b.label.includes(b.path) ? b.label : `${b.label} (${b.path})`}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="button" className={ui.primary} onClick={() => void start()}>
+              {t(result ? 'app.boardSetup.pi.again' : 'app.boardSetup.esp.setUp')}
+            </button>
+          </div>
+        </>
+      )}
+      {result && (
+        <div className={ui.bannerBad}>
+          {t(`app.boardSetup.esp.error.${result.reason}`)}
+          {result.log && (
+            <details>
+              <summary>{t('app.boardSetup.details')}</summary>
+              <pre className={styles.log}>{result.log}</pre>
+            </details>
+          )}
+        </div>
+      )}
+    </>
   );
 }

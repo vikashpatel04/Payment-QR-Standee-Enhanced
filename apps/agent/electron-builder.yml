@@ -17,11 +17,22 @@ files:
   - '!node_modules/@serialport/bindings-cpp/prebuilds/{android,darwin,linux}-*/**'
   - '!node_modules/@serialport/bindings-cpp/prebuilds/win32-{arm64,ia32}/**'
   - '!node_modules/@serialport/bindings-cpp/{src,binding.gyp}'
+  # ssh2 (Set up my Pi) runs on Node's own crypto; its optional native speed-ups aren't built.
+  - '!node_modules/{cpu-features,nan,buildcheck}/**'
+  - '!node_modules/ssh2/{test,examples,util}/**'
 extraResources:
   - from: ../display/dist
     to: display
   - from: resources/icons
     to: icons
+  # What "Set up my Pi" copies onto a Raspberry Pi.
+  - from: ../../clients/raspberry-pi
+    to: raspberry-pi
+    filter: ['*.sh', '*.py']
+  # Ready-made ESP32 firmware, put here by the release workflow.
+  - from: resources/firmware
+    to: firmware
+    filter: ['*.bin']
 # better-sqlite3, koffi and serialport ship prebuilt Node-API binaries; nothing is rebuilt and no C++ toolchain is needed.
 npmRebuild: false
 asarUnpack:

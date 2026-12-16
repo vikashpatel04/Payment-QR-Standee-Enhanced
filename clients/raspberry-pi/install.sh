@@ -4,8 +4,8 @@
 #
 #   ./install.sh --panel epd2in13b_V4 --rotation 90
 #
-# Or straight from GitHub, with nothing copied to the Pi first (Counter Pay shows this command,
-# filled in, under Displays > Add display > Wi-Fi E-ink display):
+# Counter Pay runs this by itself: Displays > Add display > Raspberry Pi, then Set up my Pi.
+# By hand, straight from GitHub with nothing copied to the Pi first:
 #
 #   curl -fsSL <folder>/install.sh | bash -s -- --from <folder> --panel epd2in13_V4 --rotation 90
 #
@@ -13,18 +13,22 @@
 #               epd2in13_V4 (2.13" black and white), epd2in13b_V4 (2.13" with red),
 #               epd4in2_V2 (4.2"), epd7in5_V2 (7.5").
 #   --rotation  How the panel is mounted: 0 (wide) or 90 (tall, like a standee). Default 0.
-#   --from      Web address of this folder: counterpay_display.py is downloaded from there
+#   --usb       The Pi is plugged into the PC's USB (its USB port, not PWR): the PC reaches it
+#               over that cable. Wi-Fi keeps working too.
+#   --from      Web address of this folder: the display's files are downloaded from there
 #               instead of being taken from beside this script.
 set -euo pipefail
 
 PANEL=epd2in13_V4
 ROTATION=0
 FROM=""
+USB=no
 while [ $# -gt 0 ]; do
   case "$1" in
     --panel) PANEL="$2"; shift 2 ;;
     --rotation) ROTATION="$2"; shift 2 ;;
     --from) FROM="${2%/}"; shift 2 ;;
+    --usb) USB=yes; shift ;;
     *) echo "Unknown option: $1"; exit 1 ;;
   esac
 done
@@ -35,14 +39,31 @@ USER_NAME="$(id -un)"
 DEST="$HOME/.local/share/counterpay-display"
 REBOOT=no
 
+# Puts one of this folder's files at $2, from the web address or from beside this script.
+fetch() {
+  if [ -n "$FROM" ]; then
+    curl -fsSL "$FROM/$1" -o "$2.new"
+    mv "$2.new" "$2"
+  elif [ -f "$HERE/$1" ]; then
+    install -m 755 "$HERE/$1" "$2"
+  else
+    echo "$1 isn't next to this script. Run it from the clients/raspberry-pi folder, or add --from <web address of that folder>."
+    exit 1
+  fi
+  chmod 755 "$2"
+}
+
 echo "== 1/5 System packages"
-sudo apt-get update -qq
-sudo apt-get install -y -qq python3-pil python3-spidev python3-gpiozero python3-lgpio fonts-dejavu-core git curl
+# A Pi that has just started may still be updating itself: wait for it instead of failing.
+for _ in 1 2 3; do sudo apt-get update -qq && break; sleep 15; done
+sudo apt-get -o DPkg::Lock::Timeout=300 install -y -qq python3-pil python3-spidev python3-gpiozero python3-lgpio fonts-dejavu-core git curl
 
 echo "== 2/5 SPI (the panel's connection)"
 if [ ! -e /dev/spidev0.0 ]; then
   sudo raspi-config nonint do_spi 0
-  REBOOT=yes
+  # It usually appears at once; some models need a restart for it.
+  for _ in 1 2 3 4 5; do [ -e /dev/spidev0.0 ] || sleep 1; done
+  if [ ! -e /dev/spidev0.0 ]; then REBOOT=yes; fi
 fi
 
 echo "== 3/5 Waveshare panel driver"
@@ -68,16 +89,7 @@ echo "Using $LIB"
 
 echo "== 4/5 Counter Pay display"
 mkdir -p "$DEST"
-if [ -n "$FROM" ]; then
-  curl -fsSL "$FROM/counterpay_display.py" -o "$DEST/counterpay_display.py.new"
-  mv "$DEST/counterpay_display.py.new" "$DEST/counterpay_display.py"
-  chmod 755 "$DEST/counterpay_display.py"
-elif [ -f "$HERE/counterpay_display.py" ]; then
-  install -m 755 "$HERE/counterpay_display.py" "$DEST/counterpay_display.py"
-else
-  echo "counterpay_display.py isn't next to this script. Run it from the clients/raspberry-pi folder, or add --from <web address of that folder>."
-  exit 1
-fi
+fetch counterpay_display.py "$DEST/counterpay_display.py"
 # The first version installed here; nothing of it is needed any more.
 if [ -d /opt/counterpay-display ]; then sudo rm -rf /opt/counterpay-display; fi
 
@@ -102,18 +114,52 @@ RestartSec=5
 [Install]
 WantedBy=multi-user.target
 EOF
+if [ "$USB" = yes ]; then
+  fetch usb-gadget.sh "$DEST/usb-gadget.sh"
+  sudo install -m 755 "$DEST/usb-gadget.sh" /usr/local/sbin/counterpay-usb-gadget
+  sudo tee /etc/systemd/system/counterpay-usb-gadget.service >/dev/null <<EOF
+[Unit]
+Description=Counter Pay USB serial link
+Before=counterpay-display.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/counterpay-usb-gadget start
+ExecStop=/usr/local/sbin/counterpay-usb-gadget stop
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  if [ -f /etc/modules ]; then
+    sudo sed -i 's/^g_serial$/# g_serial (replaced by counterpay-usb-gadget.service)/' /etc/modules
+  fi
+  BOOT=/boot/firmware/config.txt
+  if [ ! -f "$BOOT" ]; then BOOT=/boot/config.txt; fi
+  if ! grep -q '^dtoverlay=dwc2,dr_mode=peripheral' "$BOOT"; then
+    # Under its own [all]: the file may end inside a section for another model.
+    printf '\n[all]\ndtoverlay=dwc2,dr_mode=peripheral\n' | sudo tee -a "$BOOT" >/dev/null
+    REBOOT=yes
+  fi
+fi
+
 sudo systemctl daemon-reload
 sudo systemctl enable counterpay-display >/dev/null
+if [ "$USB" = yes ]; then sudo systemctl enable counterpay-usb-gadget >/dev/null; fi
 
 if [ "$REBOOT" = yes ]; then
   echo
-  echo "SPI was just turned on: restart the Pi now (sudo reboot). The display starts by itself afterwards."
+  echo "Restart the Pi now (sudo reboot). The display starts by itself afterwards."
 else
+  if [ "$USB" = yes ]; then
+    sudo systemctl stop counterpay-display # It holds the USB port open.
+    sudo systemctl restart counterpay-usb-gadget
+  fi
   sudo systemctl restart counterpay-display
   sleep 8
   if systemctl is-active --quiet counterpay-display && [ "$(systemctl show -p NRestarts --value counterpay-display)" = 0 ]; then
     echo
-    echo "Done. The panel shows a 6-digit code: in Counter Pay, open Displays > Add display > Wi-Fi E-ink display."
+    echo "Done. The panel shows a 6-digit code: in Counter Pay, open Displays > Add display."
   else
     echo
     echo "The display program could not start. Its log:"

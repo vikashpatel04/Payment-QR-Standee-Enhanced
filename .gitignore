@@ -5,6 +5,8 @@ release/
 coverage/
 # PlatformIO build output
 .pio/
+# Ready-made ESP32 firmware, added by the release workflow
+apps/agent/resources/firmware/
 *.log
 .DS_Store
 Thumbs.db
