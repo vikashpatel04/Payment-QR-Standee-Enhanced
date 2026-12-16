@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildUri, maskVpa, parseUpiUri, readPayee, UpiError } from '../src/upi';
+import { buildUri, maskVpa, parseUpiUri, payeeLink, readPayee, UpiError, withPayeeName } from '../src/upi';
 
 // Placeholders only: the repo never holds a real UPI ID or shop name.
 const BASE = 'upi://pay?pa=shop@okaxis&pn=YOUR%20SHOP%20NAME&mc=5651';
@@ -95,5 +95,35 @@ describe('maskVpa', () => {
     ['merchant@ok', 'merc…@ok'],
   ])('masks %s as %s', (vpa, expected) => {
     expect(maskVpa(vpa)).toBe(expected);
+  });
+});
+
+describe('a typed UPI ID', () => {
+  it.each(['yourshop@okaxis', '  yourshop@okaxis ', 'yourshop @ okaxis'])('becomes a payment link: %s', (typed) => {
+    expect(payeeLink(typed)).toBe('upi://pay?pa=yourshop@okaxis');
+  });
+
+  it('accepts the shapes UPI IDs come in', () => {
+    for (const id of ['9876543210@ybl', 'your.shop-1@okhdfcbank', 'q123_456@ybl', 'YourShop@OKAXIS']) expect(readPayee(payeeLink(id)).vpa).toBe(id);
+  });
+
+  it('leaves the text of a QR exactly as it is', () => {
+    expect(payeeLink(BASE)).toBe(BASE);
+  });
+
+  it.each(['yourshop', 'yourshop@', '@okaxis', 'owner@example.com', 'https://example.com/a@b', 'two words@okaxis', 'a@okaxis&am=1'])('refuses %s', (typed) => {
+    expect(() => readPayee(payeeLink(typed))).toThrow(UpiError);
+  });
+
+  it('gets the shop name, and still takes an amount', () => {
+    const base = withPayeeName(payeeLink('yourshop@okaxis'), ' Shop & Sons ');
+    expect(base).toBe('upi://pay?pa=yourshop@okaxis&pn=Shop%20%26%20Sons');
+    expect(readPayee(base).name).toBe('Shop & Sons');
+    expect(buildUri(base, 114000, 'CP1')).toBe('upi://pay?pa=yourshop@okaxis&pn=Shop%20%26%20Sons&tr=CP1&am=1140.00&cu=INR');
+  });
+
+  it("never changes a QR's own name, or a signed QR", () => {
+    expect(withPayeeName(BASE, 'Another name')).toBe(BASE);
+    expect(withPayeeName('upi://pay?pa=x@ybl&sign=abc', 'Shop')).toBe('upi://pay?pa=x@ybl&sign=abc');
   });
 });

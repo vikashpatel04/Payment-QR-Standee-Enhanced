@@ -9,12 +9,12 @@ import { decodeQrImage } from './qr-image';
 type State =
   | { kind: 'idle' }
   | { kind: 'reading' }
-  | { kind: 'found'; payee: PayeeInfo }
+  | { kind: 'found'; payee: PayeeInfo; typed: boolean }
   | { kind: 'error'; message: string };
 
 /**
  * First-run step 1 and Settings → Payee: drop in a photo or screenshot of the
- * merchant standee QR, or paste its text. Every parameter it has is kept.
+ * merchant standee QR, or type the UPI ID (or paste the QR's text). Every parameter a QR has is kept.
  */
 export function PayeeImport({ onSaved, compact = false }: { onSaved?: () => void; compact?: boolean }) {
   const { t } = useTranslation();
@@ -23,13 +23,13 @@ export function PayeeImport({ onSaved, compact = false }: { onSaved?: () => void
   const [text, setText] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
 
-  const inspect = async (uri: string) => {
+  const inspect = async (uri: string, typed = false) => {
     const result = await api.app.payee.inspect(uri);
     if (result.ok) {
-      setState({ kind: 'found', payee: result.payee });
+      setState({ kind: 'found', payee: result.payee, typed });
       setLabel(result.payee.name);
     } else {
-      setState({ kind: 'error', message: t(`app.payee.issue.${result.issue}`) });
+      setState({ kind: 'error', message: t(typed ? 'app.payee.notTyped' : `app.payee.issue.${result.issue}`) });
     }
   };
 
@@ -65,13 +65,15 @@ export function PayeeImport({ onSaved, compact = false }: { onSaved?: () => void
   };
 
   if (state.kind === 'found') {
-    const { payee } = state;
+    const { payee, typed } = state;
     return (
       <div className={styles.found}>
         <div className={styles.payee}>
-          <div className={styles.payeeName}>{payee.name || t('app.payee.noName')}</div>
+          {/* A typed ID is shown whole: one wrong letter sends the money to someone else. */}
+          <div className={styles.payeeName}>{typed ? payee.vpa : payee.name || t('app.payee.noName')}</div>
           <div className={ui.small}>
-            {t('app.payee.upiId')}: <span className={ui.mono}>{payee.maskedVpa}</span>
+            {typed ? t('app.payee.checkTyped') : `${t('app.payee.upiId')}: `}
+            {!typed && <span className={ui.mono}>{payee.maskedVpa}</span>}
             {payee.mcc && (
               <>
                 {' · '}
@@ -83,11 +85,11 @@ export function PayeeImport({ onSaved, compact = false }: { onSaved?: () => void
         {payee.hasSignature && <div className={ui.banner}>{t('app.payee.signed')}</div>}
         <label className={ui.field}>
           <span className={ui.label}>{t('app.payee.label')}</span>
-          <input className={ui.input} value={label} onChange={(e) => setLabel(e.target.value)} />
+          <input className={ui.input} value={label} autoFocus={!label} onChange={(e) => setLabel(e.target.value)} />
           <span className={ui.hint}>{t('app.payee.labelHint')}</span>
         </label>
         <div className={ui.row}>
-          <button type="button" className={ui.primary} onClick={() => void save()}>
+          <button type="button" className={ui.primary} disabled={!label.trim() && !payee.name} onClick={() => void save()}>
             {t('app.payee.save')}
           </button>
           <button type="button" className={ui.ghost} onClick={() => setState({ kind: 'idle' })}>
@@ -122,19 +124,26 @@ export function PayeeImport({ onSaved, compact = false }: { onSaved?: () => void
         }}
       />
       <div className={styles.or}>{t('app.payee.or')}</div>
-      <div className={ui.row}>
+      <form
+        className={ui.row}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (text.trim()) void inspect(text.trim(), true);
+        }}
+      >
         <input
           className={ui.input}
           style={{ flex: 1 }}
-          placeholder="upi://pay?pa=…"
+          placeholder="yourshop@okaxis"
+          aria-label={t('app.payee.upiId')}
           value={text}
           onChange={(e) => setText(e.target.value)}
           spellCheck={false}
         />
-        <button type="button" className={ui.button} disabled={!text.trim()} onClick={() => void inspect(text.trim())}>
+        <button type="submit" className={ui.button} disabled={!text.trim()}>
           {t('app.payee.check')}
         </button>
-      </div>
+      </form>
       {state.kind === 'error' && <div className={ui.bannerBad}>{state.message}</div>}
     </div>
   );

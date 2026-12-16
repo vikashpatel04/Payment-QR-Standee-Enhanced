@@ -1,7 +1,8 @@
 /**
  * How this page was opened:
  *  - by the agent on this PC: `?id=<display>&key=<local key>` (role `preview` for live previews);
- *  - by a phone on the shop Wi-Fi: no key, so it pairs with a code and keeps a token.
+ *  - by a phone on the shop Wi-Fi: no key, so it pairs with a code and keeps a token. Scanned from
+ *    Counter Pay, the address carries the code (`#code=482913`), so nobody types anything.
  */
 export interface PageParams {
   id: string | null;
@@ -23,6 +24,24 @@ export function readParams(search: string = window.location.search): PageParams 
     role: q.get('role') === 'preview' ? 'preview' : 'display',
     rotate: rotation(q.get('rotate')),
   };
+}
+
+/** What the part after `#` carries. Browsers never send it over the network. */
+export function readHash(hash: string = window.location.hash): { code: string | null; token: string | null } {
+  const q = new URLSearchParams(hash.replace(/^#/, ''));
+  const code = q.get('code');
+  const token = q.get('token');
+  return { code: code && /^\d{6}$/.test(code) ? code : null, token: token && /^[\w-]{16,64}$/.test(token) ? token : null };
+}
+
+/**
+ * Tidies the address after pairing. An iPhone page added to the Home Screen doesn't share the
+ * browser's storage, so there the address keeps the token for it.
+ */
+export function settleAddress(token: string | null): void {
+  const { pathname, search } = window.location;
+  const apple = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  window.history.replaceState(null, '', `${pathname}${search}${token && apple ? `#token=${token}` : ''}`);
 }
 
 const TOKEN_KEY = 'counterpay.display.token';

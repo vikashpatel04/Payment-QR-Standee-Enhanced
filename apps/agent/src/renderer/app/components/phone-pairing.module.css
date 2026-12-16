@@ -1,0 +1,38 @@
+.pairing {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--sunken);
+}
+
+.code {
+  flex: none;
+  width: 168px;
+  height: 168px;
+  border-radius: 8px;
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.title {
+  font-size: 15.5px;
+}
+
+.paired {
+  font-weight: 600;
+  color: var(--accent-ink);
+}
+
+.more summary {
+  margin-bottom: 6px;
+  font-size: 13px;
+  color: var(--quiet);
+  cursor: pointer;
+}

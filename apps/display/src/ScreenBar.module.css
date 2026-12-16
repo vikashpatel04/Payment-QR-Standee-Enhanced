@@ -1,0 +1,53 @@
+.bar {
+  position: fixed;
+  left: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: 4px;
+  border-radius: 28px;
+  background: rgb(28 36 33 / 94%);
+  color: #fff;
+  font: 600 15px/1.35 var(--font);
+  transform: translateX(-50%);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 35%);
+  cursor: auto;
+}
+
+.full,
+.hide {
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.full {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  background: var(--accent);
+  color: #04130d;
+  white-space: nowrap;
+}
+
+.tip {
+  padding: 8px 4px 8px 16px;
+  font-weight: 500;
+}
+
+.hide {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  font-size: 22px;
+  opacity: 0.75;
+}

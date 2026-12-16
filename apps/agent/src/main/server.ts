@@ -58,6 +58,8 @@ function serveFile(res: ServerResponse, file: string, frameable: boolean): void 
       "img-src 'self' data:",
       "style-src 'self' 'unsafe-inline'",
       "connect-src 'self' ws: wss:",
+      // The silent clip that keeps a phone's screen on (apps/display/src/awake.ts).
+      'media-src data:',
       frameable ? '' : "frame-ancestors 'none'",
     ]
       .filter(Boolean)
@@ -228,6 +230,21 @@ export class LocalServer extends BaseServer {
   }
 }
 
+/** Adapters that virtual machines, VPNs and the like add: a phone on the shop Wi-Fi can't reach those. */
+const VIRTUAL_ADAPTER = /vethernet|virtual|vmware|vbox|wsl|docker|hyper-v|tailscale|zerotier|wireguard|openvpn|tap-|tun|loopback|bluetooth/i;
+
+/** This PC's IPv4 addresses, the one a phone most likely reaches first. */
+export function lanAddresses(interfaces: ReturnType<typeof networkInterfaces>): string[] {
+  const rank = (name: string, address: string) =>
+    (VIRTUAL_ADAPTER.test(name) ? 4 : 0) +
+    (address.startsWith('169.254.') ? 8 : 0) + // No router answered.
+    (/^(192\.168|10|172\.(1[6-9]|2\d|3[01]))\./.test(address) ? 0 : 2);
+  return Object.entries(interfaces)
+    .flatMap(([name, list]) => (list ?? []).filter((a) => a.family === 'IPv4' && !a.internal).map((a) => ({ address: a.address, rank: rank(name, a.address) })))
+    .sort((a, b) => a.rank - b.rank)
+    .map((a) => a.address);
+}
+
 /** Five pairing tries per address per minute. */
 class PairLimiter {
   private readonly tries = new Map<string, { count: number; resetAt: number }>();
@@ -293,12 +310,6 @@ export class LanServer extends BaseServer {
 
   /** What a phone types into its browser. */
   static urls(port: number): string[] {
-    const urls: string[] = [];
-    for (const list of Object.values(networkInterfaces())) {
-      for (const address of list ?? []) {
-        if (address.family === 'IPv4' && !address.internal) urls.push(`http://${address.address}:${port}`);
-      }
-    }
-    return urls;
+    return lanAddresses(networkInterfaces()).map((address) => `http://${address}:${port}`);
   }
 }

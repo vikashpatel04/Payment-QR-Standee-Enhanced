@@ -1,18 +1,20 @@
-import { type FormEvent, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { deviceLanguages, say } from '../Bilingual';
 import styles from './scenes.module.css';
 
 type PairError = 'wrong' | 'wait' | null;
 
-/** A phone or tablet on the shop Wi-Fi enters the code from Counter Pay → Displays. */
-export function Pairing({ onPaired }: { onPaired: (token: string) => void }) {
-  const [code, setCode] = useState('');
+/**
+ * A phone or tablet on the shop Wi-Fi enters the code from Counter Pay → Displays. One that scanned
+ * the QR there already brings the code and pairs by itself.
+ */
+export function Pairing({ scanned, onPaired }: { scanned: string | null; onPaired: (token: string) => void }) {
+  const [code, setCode] = useState(scanned ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<PairError>(null);
   const [first = 'en', second] = deviceLanguages();
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
+  const submit = useCallback(async (code: string) => {
     setBusy(true);
     setError(null);
     try {
@@ -35,11 +37,24 @@ export function Pairing({ onPaired }: { onPaired: (token: string) => void }) {
     } finally {
       setBusy(false);
     }
-  };
+  }, [onPaired]);
+
+  const tried = useRef(false);
+  useEffect(() => {
+    if (!scanned || tried.current) return;
+    tried.current = true;
+    void submit(scanned);
+  }, [scanned, submit]);
 
   const errorKey = error === 'wait' ? 'display.pairWait' : 'display.pairWrong';
   return (
-    <form className={styles.pair} onSubmit={submit}>
+    <form
+      className={styles.pair}
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit(code);
+      }}
+    >
       <div>
         <div className={styles.pairTitle} lang={first}>
           {say(first, 'display.pairTitle')}
@@ -62,7 +77,7 @@ export function Pairing({ onPaired }: { onPaired: (token: string) => void }) {
           value={code}
           onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
           aria-label={say(first, 'display.pairTitle')}
-          autoFocus
+          autoFocus={!scanned}
         />
         <button className={styles.pairButton} type="submit" disabled={busy || code.length !== 6}>
           {say(first, 'display.pairButton')}

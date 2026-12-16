@@ -1,20 +1,23 @@
 import { DISPLAY_LANGUAGES } from '@counterpay/core';
 import type { AmountLockTest, AppSnapshot } from '@shared/api';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../shared/api';
 import { Mark } from '../components/Icon';
 import { PayeeImport } from '../components/PayeeImport';
+import { PhonePairing } from '../components/PhonePairing';
 import { Preview } from '../components/Preview';
 import { ShortcutRecorder } from '../components/ShortcutRecorder';
 import { updateConfig } from '../hooks';
 import ui from '../ui.module.css';
-import { newDisplay } from './Displays';
+import { newDisplay, UsbSettings, WifiPairing } from './Displays';
 import styles from './pages.module.css';
 
-type Choice = 'simulator' | 'window' | 'web' | 'usb';
+type Choice = 'simulator' | 'window' | 'web' | 'wifi' | 'usb';
 
-const driverOf = (kind: Exclude<Choice, 'simulator'>) => (kind === 'usb' ? 'serial-frame' : kind);
+const driverOf = (kind: Exclude<Choice, 'simulator'>) => (kind === 'usb' ? 'serial-frame' : kind === 'wifi' ? 'wifi-frame' : kind);
+/** The easiest first. */
+const CHOICES: Choice[] = ['web', 'window', 'wifi', 'usb', 'simulator'];
 const STEPS = 4;
 
 function Payee({ snapshot, next }: { snapshot: AppSnapshot; next: () => void }) {
@@ -41,13 +44,15 @@ function Payee({ snapshot, next }: { snapshot: AppSnapshot; next: () => void }) 
           </div>
         </div>
       ) : (
-        <PayeeImport onSaved={() => setChanging(false)} />
+        <PayeeImport onSaved={next} />
       )}
-      <div className={ui.row}>
-        <button type="button" className={ui.primary} disabled={!snapshot.payee || changing} onClick={next}>
-          {t('app.common.next')}
-        </button>
-      </div>
+      {snapshot.payee && !changing && (
+        <div className={ui.row}>
+          <button type="button" className={ui.primary} onClick={next}>
+            {t('app.common.next')}
+          </button>
+        </div>
+      )}
     </>
   );
 }
@@ -108,6 +113,7 @@ function Display({ snapshot, next, back }: { snapshot: AppSnapshot; next: () => 
       }
       return;
     }
+    if (kind === 'wifi') return; // Added by pairing, below.
     updateConfig({ displays: [...snapshot.config.displays, newDisplay(kind, snapshot, t(`app.displays.kind.${driverOf(kind)}`))] });
   };
 
@@ -116,6 +122,19 @@ function Display({ snapshot, next, back }: { snapshot: AppSnapshot; next: () => 
   const chosen =
     choice && choice !== 'simulator' ? snapshot.displays.find((d) => d.config.driver === driverOf(choice) && d.config.enabled) : undefined;
 
+  const details =
+    choice === 'web' && web ? (
+      <PhonePairing urls={snapshot.lanUrls} code={web.config.pairingCode ?? ''} paired={web.status.clients} />
+    ) : choice === 'wifi' && !chosen ? (
+      <WifiPairing snapshot={snapshot} onClose={() => setChoice(null)} onPaired={() => {}} />
+    ) : choice === 'usb' && chosen ? (
+      <div className={ui.card}>
+        <UsbSettings view={chosen} snapshot={snapshot} />
+      </div>
+    ) : chosen ? (
+      <Preview view={chosen} snapshot={snapshot} height={160} />
+    ) : null;
+
   return (
     <>
       <div>
@@ -123,48 +142,23 @@ function Display({ snapshot, next, back }: { snapshot: AppSnapshot; next: () => 
         <p className={ui.lead}>{t('app.setup.displayLead')}</p>
       </div>
       <div className={ui.stack}>
-        <button type="button" className={choice === 'simulator' ? styles.choiceOn : styles.choice} onClick={() => pick('simulator')}>
-          <span className={styles.choiceTitle}>{t('app.setup.choice.simulator')}</span>
-          <span className={ui.small}>{t('app.setup.choice.simulatorHint')}</span>
-        </button>
-        <button
-          type="button"
-          className={choice === 'window' ? styles.choiceOn : styles.choice}
-          onClick={() => pick('window')}
-          disabled={!hasSecond}
-        >
-          <span className={styles.choiceTitle}>{t('app.setup.choice.window')}</span>
-          <span className={ui.small}>{t(hasSecond ? 'app.setup.choice.windowHint' : 'app.displays.plugIn')}</span>
-        </button>
-        <button type="button" className={choice === 'web' ? styles.choiceOn : styles.choice} onClick={() => pick('web')}>
-          <span className={styles.choiceTitle}>{t('app.setup.choice.web')}</span>
-          <span className={ui.small}>{t('app.setup.choice.webHint')}</span>
-        </button>
-        <button type="button" className={choice === 'usb' ? styles.choiceOn : styles.choice} onClick={() => pick('usb')}>
-          <span className={styles.choiceTitle}>
-            {t('app.displays.kind.serial-frame')}
-            <span className={ui.tag}>{t('app.displays.beta')}</span>
-          </span>
-          <span className={ui.small}>{t('app.displays.addUsb')}</span>
-        </button>
+        {CHOICES.map((kind) => {
+          const beta = kind === 'wifi' || kind === 'usb';
+          const unavailable = kind === 'window' && !hasSecond;
+          return (
+            <Fragment key={kind}>
+              <button type="button" className={choice === kind ? styles.choiceOn : styles.choice} onClick={() => pick(kind)} disabled={unavailable}>
+                <span className={styles.choiceTitle}>
+                  {t(`app.setup.choice.${kind}`)}
+                  {beta && <span className={ui.tag}>{t('app.displays.beta')}</span>}
+                </span>
+                <span className={ui.small}>{t(unavailable ? 'app.displays.plugIn' : `app.setup.choice.${kind}Hint`)}</span>
+              </button>
+              {choice === kind && details}
+            </Fragment>
+          );
+        })}
       </div>
-      {choice === 'web' && web && (
-        <div className={styles.pairing}>
-          <div>
-            <div className={ui.label}>{t('app.displays.pairingCode')}</div>
-            <div className={styles.pairCode}>{web.config.pairingCode}</div>
-          </div>
-          <div className={ui.stack} style={{ gap: 4 }}>
-            <span className={ui.small}>{t('app.displays.openOnPhone')}</span>
-            {snapshot.lanUrls.map((url) => (
-              <span key={url} className={ui.mono}>
-                {url}
-              </span>
-            ))}
-            <span className={ui.small}>{t('app.displays.paired', { count: web.status.clients })}</span>
-          </div>
-        </div>
-      )}
       <label className={ui.field}>
         <span className={ui.label}>{t('app.setup.languageLabel')}</span>
         <select
@@ -181,11 +175,6 @@ function Display({ snapshot, next, back }: { snapshot: AppSnapshot; next: () => 
         </select>
         <span className={ui.hint}>{t('app.setup.languageHint')}</span>
       </label>
-      {chosen && choice !== 'web' && (
-        <div className={ui.row}>
-          <Preview view={chosen} snapshot={snapshot} height={160} />
-        </div>
-      )}
       <div className={ui.row}>
         <button type="button" className={ui.ghost} onClick={back}>
           {t('app.common.back')}

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
-import { LanServer, LocalServer, type ServerDeps } from '../src/main/server';
+import { lanAddresses, LanServer, LocalServer, type ServerDeps } from '../src/main/server';
 
 const KEY = 'local-key-123';
 const CODE = '482913';
@@ -181,5 +181,21 @@ describe('LanServer', () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(attached.map((a) => [a.id, a.link.role])).toEqual([['phone-1', 'display']]);
     socket.close();
+  });
+});
+
+describe('lanAddresses', () => {
+  const v4 = (address: string, internal = false) => ({ address, internal, family: 'IPv4' as const, netmask: '', mac: '', cidr: null });
+
+  it('puts the shop Wi-Fi before virtual adapters, whatever order Windows lists them in', () => {
+    expect(
+      lanAddresses({
+        'vEthernet (WSL)': [v4('172.20.0.1')],
+        'Ethernet 2': [v4('169.254.10.2')],
+        'Tailscale': [v4('100.80.1.2')],
+        'Loopback Pseudo-Interface 1': [v4('127.0.0.1', true)],
+        'Wi-Fi': [{ ...v4('fe80::1'), family: 'IPv6', scopeid: 0 }, v4('192.168.1.20')],
+      }),
+    ).toEqual(['192.168.1.20', '172.20.0.1', '100.80.1.2', '169.254.10.2']);
   });
 });

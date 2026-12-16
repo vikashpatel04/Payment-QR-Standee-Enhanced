@@ -91,6 +91,16 @@
     }
   },
   "app": {
+    "phone": {
+      "codeLabel": "Scan to connect a phone or tablet",
+      "title": "Scan this with the phone's camera",
+      "sameWifi": "The phone must be on the same Wi-Fi as this PC.",
+      "full": "Then tap Full screen on the phone. Keep it plugged in to charge.",
+      "trouble": "Not working?",
+      "byHand": "Type it in the phone's browser instead:",
+      "firewall": "If Windows asked about the firewall, it must be allowed on private networks.",
+      "otherAddress": "Try another address"
+    },
     "boardSetup": {
       "copy": "Copy",
       "copied": "Copied",
@@ -290,8 +300,6 @@
       "rotation": "Rotation",
       "noSecondMonitor": "No second monitor",
       "plugIn": "Plug in a second monitor first. Counter Pay never covers the cashier's own screen.",
-      "pairingCode": "Pairing code",
-      "openOnPhone": "On the phone, open:",
       "noNetwork": "This PC isn't on a network.",
       "paired_one": "{{count}} screen paired",
       "paired_other": "{{count}} screens paired",
@@ -409,10 +417,12 @@
       "openLogs": "Open log folder"
     },
     "payee": {
-      "drop": "Drop a photo or screenshot of your standee QR",
-      "dropHint": "Or click to choose a file, or paste a screenshot (Ctrl+V).",
+      "drop": "Add a photo of your shop's UPI QR",
+      "dropHint": "Click to choose it, drop it here, or paste a screenshot (Ctrl+V).",
       "reading": "Reading the QR…",
-      "or": "or paste the QR text",
+      "or": "or type your UPI ID",
+      "notTyped": "That isn't a UPI ID. It looks like yourshop@okaxis: find it in your UPI app, under your profile or QR.",
+      "checkTyped": "Check every letter: all payments will go to this ID.",
       "check": "Check",
       "noQr": "No QR code found in that picture. Try a sharper, closer photo.",
       "issue": {
@@ -425,7 +435,7 @@
       "signed": "This QR is signed. Adding an amount may stop some apps accepting it: run the amount-lock test before relying on it.",
       "label": "Name shown to customers",
       "labelHint": "Shown as \"Paying: …\" so customers can match the name their UPI app shows.",
-      "save": "Use this payee"
+      "save": "Yes, pay to this account"
     },
     "shortcut": {
       "record": "Record a shortcut",
@@ -454,26 +464,30 @@
     },
     "setup": {
       "step": "Step {{step}} of {{total}}",
-      "payeeTitle": "Your payee",
-      "payeeLead": "Counter Pay builds every QR from your real merchant standee QR, so money always goes to the same account.",
-      "shortcutsTitle": "Your shortcuts",
+      "payeeTitle": "Where should the money go?",
+      "payeeLead": "Give Counter Pay your shop's UPI QR or UPI ID. Customers pay you directly: the money never passes through this app.",
+      "shortcutsTitle": "The two keys you will use",
       "shortcutsLead": "Press the keys you want. They work while your billing software has focus.",
       "shortcutsNote": "Try each one in your billing software first, so nothing collides.",
-      "displayTitle": "Where customers see the QR",
-      "displayLead": "Pick one to start. You can add more later in Displays.",
+      "displayTitle": "Where will customers see the QR?",
+      "displayLead": "Pick one. You can add more later.",
       "choice": {
         "simulator": "This PC (simulator)",
-        "simulatorHint": "A window on this screen. Good for trying the workflow.",
+        "simulatorHint": "A window on this screen. Good for trying it out first.",
         "window": "Another monitor",
         "windowHint": "A second screen facing the customer.",
         "web": "A phone or tablet on Wi-Fi",
-        "webHint": "Open a web page on it and enter a code."
+        "webHint": "The easiest: any phone you already have. Scan a code and it's ready.",
+        "wifi": "Raspberry Pi with an E-ink panel",
+        "wifiHint": "A small paper-like standee on the shop Wi-Fi.",
+        "usb": "E-ink panel on a USB cable",
+        "usbHint": "An ESP32 board or a Raspberry Pi plugged into this PC."
       },
-      "testTitle": "The amount-lock test",
-      "testLead": "A ₹1 QR is now on your display. This checks whether customers' apps can change a fixed amount.",
-      "testStep1": "Scan it with two or three UPI apps (GPay, PhonePe, Paytm).",
-      "testStep2": "Look at the amount before paying. Try to change it.",
-      "testStep3": "Pay ₹1 once and check that it reaches your account (merchant app, bank SMS or payment speaker).",
+      "testTitle": "Try it with ₹1",
+      "testLead": "Your display now shows a real ₹1 QR. Pay it once to be sure everything works.",
+      "testStep1": "Scan it with your own UPI app, like a customer would.",
+      "testStep2": "Check the name is your shop, and try to change the amount.",
+      "testStep3": "Pay the ₹1 and check that it reaches your account.",
       "testWaiting": "Putting the QR on your display…",
       "question": "Could you change the amount?",
       "answer": {

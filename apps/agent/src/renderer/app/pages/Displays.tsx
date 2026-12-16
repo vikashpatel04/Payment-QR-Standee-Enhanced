@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../shared/api';
 import { Icon } from '../components/Icon';
+import { PhonePairing } from '../components/PhonePairing';
 import { Preview } from '../components/Preview';
 import { EspSetupGuide, PiSetupGuide } from '../components/SetupGuide';
 import { StatusChip } from '../components/Status';
@@ -44,7 +45,7 @@ function NameField({ view, snapshot }: { view: DisplayView; snapshot: AppSnapsho
 }
 
 /** A USB E-ink display: which port, which panel, which way up. */
-function UsbSettings({ view, snapshot }: { view: DisplayView; snapshot: AppSnapshot }) {
+export function UsbSettings({ view, snapshot }: { view: DisplayView; snapshot: AppSnapshot }) {
   const { t } = useTranslation();
   const { config, status } = view;
   const [ports, setPorts] = useState<Array<{ path: string; label: string; usbSerial: boolean }>>([]);
@@ -149,7 +150,7 @@ function WifiSettings({ view, snapshot }: { view: DisplayView; snapshot: AppSnap
 }
 
 /** Finds displays on the shop network and pairs one with the code on its screen. */
-function WifiPairing({ snapshot, onClose }: { snapshot: AppSnapshot; onClose: () => void }) {
+export function WifiPairing({ snapshot, onClose, onPaired = onClose }: { snapshot: AppSnapshot; onClose: () => void; onPaired?: () => void }) {
   const { t } = useTranslation();
   const [found, setFound] = useState<WifiDisplayFound[] | null>(null);
   const [address, setAddress] = useState('');
@@ -176,7 +177,7 @@ function WifiPairing({ snapshot, onClose }: { snapshot: AppSnapshot; onClose: ()
     setError(null);
     const result = await api.app.wifi.pair(address, code);
     setBusy(false);
-    if (result.ok) onClose();
+    if (result.ok) onPaired();
     else setError(result.reason);
   };
 
@@ -313,23 +314,8 @@ function DisplayCard({ view, snapshot }: { view: DisplayView; snapshot: AppSnaps
         )}
         {config.driver === 'window' && secondary.length === 0 && <div className={ui.small}>{t('app.displays.plugIn')}</div>}
 
-        {config.driver === 'web' && (
-          <div className={styles.pairing}>
-            <div>
-              <div className={ui.label}>{t('app.displays.pairingCode')}</div>
-              <div className={styles.pairCode}>{config.pairingCode}</div>
-            </div>
-            <div className={ui.stack} style={{ gap: 4, minWidth: 0 }}>
-              <span className={ui.small}>{t('app.displays.openOnPhone')}</span>
-              {snapshot.lanUrls.map((url) => (
-                <span key={url} className={ui.mono}>
-                  {url}
-                </span>
-              ))}
-              {snapshot.lanUrls.length === 0 && <span className={ui.small}>{t('app.displays.noNetwork')}</span>}
-              <span className={ui.small}>{t('app.displays.paired', { count: status.clients })}</span>
-            </div>
-          </div>
+        {config.driver === 'web' && config.enabled && (
+          <PhonePairing urls={snapshot.lanUrls} code={config.pairingCode ?? ''} paired={status.clients} />
         )}
 
         {config.driver === 'serial-frame' && <UsbSettings view={view} snapshot={snapshot} />}

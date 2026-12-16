@@ -1,12 +1,13 @@
-import { type CSSProperties, useEffect, useMemo, useState } from 'react';
+import { type CSSProperties, useCallback, useEffect, useMemo, useState } from 'react';
 import { DEFAULT_LANGS } from './Bilingual';
 import { useDisplayLink } from './link';
-import { loadToken, type PageParams, readParams, saveToken } from './params';
+import { loadToken, type PageParams, readHash, readParams, saveToken, settleAddress } from './params';
 import { Ambient } from './scenes/Ambient';
 import { Pairing } from './scenes/Pairing';
 import { Pay } from './scenes/Pay';
 import { TestPattern } from './scenes/TestPattern';
 import { Thanks } from './scenes/Thanks';
+import { ScreenBar } from './ScreenBar';
 import { Stage } from './Stage';
 
 const BACKGROUND = { ambient: 'var(--night)', pay: 'var(--paper)', thanks: 'var(--paper)' } as const;
@@ -60,6 +61,7 @@ function Display({ params, token, onUnauthorized }: { params: PageParams; token:
           }
         }}
       </Stage>
+      {token && <ScreenBar quiet={testing || state.scene.kind !== 'ambient'} />}
     </div>
   );
 }
@@ -67,18 +69,16 @@ function Display({ params, token, onUnauthorized }: { params: PageParams; token:
 export function App() {
   const params = useMemo(() => readParams(), []);
   const local = Boolean(params.key && params.id);
-  const [token, setToken] = useState<string | null>(() => (local ? null : loadToken()));
+  const opened = useMemo(() => readHash(), []);
+  const [token, setToken] = useState<string | null>(() => (local ? null : (loadToken() ?? opened.token)));
 
-  if (!local && !token) {
-    return (
-      <Pairing
-        onPaired={(paired) => {
-          saveToken(paired);
-          setToken(paired);
-        }}
-      />
-    );
-  }
+  const onPaired = useCallback((paired: string) => {
+    saveToken(paired);
+    settleAddress(paired);
+    setToken(paired);
+  }, []);
+
+  if (!local && !token) return <Pairing scanned={opened.code} onPaired={onPaired} />;
 
   return (
     <Display

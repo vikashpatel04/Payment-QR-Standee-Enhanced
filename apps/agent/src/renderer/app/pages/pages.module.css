@@ -156,23 +156,6 @@
   background: var(--panel);
 }
 
-.pairing {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: var(--sunken);
-}
-
-.pairCode {
-  font-family: var(--font-display);
-  font-size: 30px;
-  font-weight: 700;
-  letter-spacing: 0.18em;
-  font-variant-numeric: tabular-nums;
-}
-
 .menu {
   position: relative;
 }

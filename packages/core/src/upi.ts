@@ -47,6 +47,26 @@ export function parseUpiUri(text: string): ParsedUpi {
   return { params };
 }
 
+/** A UPI ID as people type it: `shop@okaxis`. Handles have no dot, so an email address isn't one. */
+const UPI_ID = /^[a-z0-9][a-z0-9._-]+@[a-z][a-z0-9]+$/i;
+
+/**
+ * What a shop gives as its payee, as a UPI link: the text of its QR unchanged, or a typed UPI ID
+ * turned into the simplest link that pays it. Anything else comes back as it was, for `readPayee` to refuse.
+ */
+export function payeeLink(text: string): string {
+  const typed = text.trim().replace(/\s*@\s*/, '@');
+  return UPI_ID.test(typed) ? `upi://pay?pa=${typed}` : text.trim();
+}
+
+/** Adds the shop's name (`pn`) to a link without one, as UPI apps expect. A name the QR has is never changed. */
+export function withPayeeName(uri: string, name: string): string {
+  const parsed = parseUpiUri(uri);
+  if (!name.trim() || getUpiParam(parsed, 'pn') || getUpiParam(parsed, 'sign') !== undefined) return uri;
+  const params = parsed.params.filter((p) => p.key.toLowerCase() !== 'pn');
+  return serializeUpi({ params: [...params, { key: 'pn', raw: encodeURIComponent(name.trim()) }] });
+}
+
 export function serializeUpi(parsed: ParsedUpi): string {
   return `upi://pay?${parsed.params.map((p) => `${p.key}=${p.raw}`).join('&')}`;
 }

@@ -15,6 +15,7 @@ import {
   localDay,
   type PayeeInfo,
   type PayScene,
+  payeeLink,
   type PaySource,
   PROFILE_PRESETS,
   readPayee,
@@ -23,6 +24,7 @@ import {
   SceneMachine,
   splitAddress,
   UpiError,
+  withPayeeName,
 } from '@counterpay/core';
 import type { DriverStatus } from '@counterpay/drivers';
 import { app, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, powerMonitor, shell } from 'electron';
@@ -941,13 +943,13 @@ export class Agent {
 
     handle(IPC.payeeInspect, (text: string): PayeeImportResult => {
       try {
-        return { ok: true, payee: readPayee(String(text)) };
+        return { ok: true, payee: readPayee(payeeLink(String(text))) };
       } catch (error) {
         return { ok: false, issue: error instanceof UpiError ? error.issue : 'notUpi' };
       }
     });
     handle(IPC.payeeSave, (baseUri: string, payeeLabel: string) => {
-      const payee = readPayee(String(baseUri));
+      const payee = readPayee(withPayeeName(String(baseUri), String(payeeLabel ?? '')));
       this.config.update({ upi: { baseUri: payee.baseUri, payeeLabel: String(payeeLabel || payee.name) } });
     });
     handle(IPC.onboardingTest, (answer: 'locked' | 'editable' | 'mixed') => {
