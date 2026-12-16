@@ -18,6 +18,24 @@ export interface PortInfo {
   usbSerial: boolean;
 }
 
+/**
+ * The port a Counter Pay display last answered on, and the USB device that was there. A display
+ * says hello only until a PC answers it, so one this app has just let go of (a changed setting)
+ * stays quiet for a while; going straight back to its port saves the wait.
+ */
+let known: { path: string; device: string } | null = null;
+
+type ListedPort = Awaited<ReturnType<typeof SerialPort.list>>[number];
+
+function device(port: ListedPort): string {
+  return [port.vendorId, port.productId, port.serialNumber, port.pnpId].join('|');
+}
+
+async function remember(path: string): Promise<void> {
+  const port = (await SerialPort.list()).find((p) => p.path === path);
+  known = port ? { path, device: device(port) } : null;
+}
+
 export async function listPorts(): Promise<PortInfo[]> {
   const ports = await SerialPort.list();
   return ports.map((p) => ({
@@ -38,6 +56,18 @@ function closePort(port: SerialPort): Promise<void> {
   return new Promise((resolve) => (port.isOpen ? port.close(() => resolve()) : resolve()));
 }
 
+/** Calls back once, when a Counter Pay display says hello on an open port. */
+function onHello(port: SerialPort, callback: () => void): void {
+  let text = '';
+  const listen = (chunk: Buffer) => {
+    text = (text + chunk.toString('latin1')).slice(-2048);
+    if (!/"t"\s*:\s*"hello"/.test(text)) return;
+    port.off('data', listen);
+    callback();
+  };
+  port.on('data', listen);
+}
+
 /**
  * Listens on a port for a Counter Pay board's hello. Never writes, so a receipt printer
  * or scanner on the same kind of USB chip is left alone. The firmware says hello every
@@ -51,14 +81,10 @@ async function probe(path: string): Promise<boolean> {
     return false; // In use by another program, or gone.
   }
   const found = await new Promise<boolean>((resolve) => {
-    let text = '';
     const timer = setTimeout(() => resolve(false), PROBE_MS);
-    port.on('data', (chunk: Buffer) => {
-      text = (text + chunk.toString('latin1')).slice(-2048);
-      if (/"t"\s*:\s*"hello"/.test(text)) {
-        clearTimeout(timer);
-        resolve(true);
-      }
+    onHello(port, () => {
+      clearTimeout(timer);
+      resolve(true);
     });
   });
   await closePort(port);
@@ -82,12 +108,18 @@ function wrap(port: SerialPort): SerialLink {
 
 export const serialPorts: SerialPorts = {
   async detect() {
+    const last = known;
+    // Trusted once: if nothing answers there, the next try searches every port again.
+    known = null;
+    if (last && (await SerialPort.list()).some((p) => p.path === last.path && device(p) === last.device)) return last.path;
     for (const candidate of (await listPorts()).filter((p) => p.usbSerial)) {
       if (await probe(candidate.path)) return candidate.path;
     }
     return null;
   },
   async open(path) {
-    return wrap(await openPort(path));
+    const port = await openPort(path);
+    onHello(port, () => void remember(path).catch(() => {}));
+    return wrap(port);
   },
 };

@@ -29,7 +29,7 @@ import threading
 import time
 import uuid
 
-FW = "pi-1.0.1"
+FW = "pi-1.0.2"
 DISCOVERY_PORT = 5180
 TCP_PORT = 5181
 LINK_LOSS_S = 10
@@ -585,11 +585,18 @@ def serve_usb(display, path):
         link = Link("USB", lambda data, fd=fd: os.write(fd, data), lambda fd=fd: os.close(fd))
         parser = Parser()
         heard = False
+        last_data = 0.0
         last_hello = 0.0
         try:
             import select
 
             while link.open:
+                if heard and time.monotonic() - last_data > LINK_LOSS_S:
+                    # The PC let go of the port (it restarted, or a setting changed). Nothing here says
+                    # so, and a PC searching for the display only listens: say hello again.
+                    heard = False
+                    parser = Parser()
+                    display.detach(link)
                 if not heard and time.monotonic() - last_hello >= HELLO_EVERY_S:
                     link.send(display.hello())  # Found by a PC that only listens.
                     last_hello = time.monotonic()
@@ -600,6 +607,7 @@ def serve_usb(display, path):
                 if not data:
                     time.sleep(0.5)
                     continue
+                last_data = time.monotonic()
                 if not heard:
                     heard = True
                     display.attach(link)
