@@ -99,7 +99,8 @@ jobs:
           pnpm --filter @counterpay/display build
           pnpm --filter @counterpay/agent build
           cd apps/agent
-          npx electron-builder --win --x64 --publish never
+          # Straight from its file: npx in Node 24.23 starts Windows launchers from the wrong folder.
+          node ../../node_modules/electron-builder/cli.js --win --x64 --publish never
 
       - name: Self-test the packaged app
         run: |
