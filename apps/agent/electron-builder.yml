@@ -43,7 +43,7 @@ win:
       arch: [x64]
   icon: resources/icons/icon.ico
   artifactName: counter-pay-setup-${version}.${ext}
-  # TODO: sign the installer and every update (SignPath Foundation or Azure Trusted Signing). Until then
+  # TODO: sign the installer and every update (SignPath Foundation, see docs/RELEASING.md). Until then
   # Windows SmartScreen warns on first install, and electron-updater skips signature checks (SHA-512 still applies).
 nsis:
   oneClick: true

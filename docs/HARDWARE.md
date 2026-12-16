@@ -67,25 +67,19 @@ The HAT's 40-pin socket carries the same signals, so 8 male-to-female jumper wir
 
 An ESP32 board can't plug straight into this socket: it is laid out for a Raspberry Pi, and its other pins carry 5V. For no wires at all, a board with the panel's ribbon connector built in (such as Waveshare's e-Paper ESP32 Driver Board) takes the panel directly.
 
-### Writing the firmware to the board (once)
+### Setting up the board
 
-Every release comes with ready-made firmware, one file per panel. Nothing to install or build. Writing it replaces whatever program is on the board. Counter Pay shows these same steps, with the right file for your panel, on a USB E-ink display's card (**Setting up a new ESP32 board?**).
+1. In Counter Pay, **Displays → Add display → USB E-ink display**, and choose your **Panel**.
+2. Plug the board into the PC, open **Set up a new ESP32 board** on the display's card, and press **Set up my board**.
 
-1. From the [latest release](../../../releases/latest), download the file for your panel:
+It takes under a minute. Whatever program was on the board is replaced. The panel then shows **Counter Pay · Waiting for the PC**, and the status turns **Connected**.
 
-   | Panel | File |
-   | --- | --- |
-   | 2.13" e-Paper HAT V4 | `counterpay-esp32-waveshare-2in13-v4.bin` |
-   | 4.2" e-Paper V2 | `counterpay-esp32-waveshare-4in2.bin` |
-   | 7.5" e-Paper V2 | `counterpay-esp32-waveshare-7in5.bin` |
+- **The board isn't listed:** try another cable (some carry power only), or install the driver for its USB chip (CH340 or CP210x).
+- **It doesn't answer:** hold the board's **BOOT** button, press **Try again**, and let go when writing starts.
 
-2. If Counter Pay already has a USB E-ink display, turn it off with its switch, so it lets go of the board's port.
-3. In Chrome or Edge, open Espressif's free web flasher, [ESP Tool](https://espressif.github.io/esptool-js/).
-4. Plug the board in, press **Connect**, and choose its port, named like `USB-SERIAL CH340 (COM3)` or `CP210x`. No port listed? Install the driver for the board's USB chip (CH340 or CP210x), or try another cable: some carry power only.
-5. Set **Flash Address** to `0x0`, choose the downloaded file, and press **Program**.
-6. If it waits at `Connecting...`, hold the board's **BOOT** button until writing starts. When it's done, press **EN** (or **RST**) once.
+#### Without the app
 
-The panel then shows **Counter Pay · Waiting for the PC**.
+Every [release](../../../releases/latest) also has the firmware as files: `counterpay-esp32-waveshare-2in13-v4.bin`, `-4in2.bin` and `-7in5.bin`. Write the one for your panel to address `0x0` with Espressif's web flasher, [ESP Tool](https://espressif.github.io/esptool-js/), in Chrome or Edge, then press the board's **EN** button once. Turn the display off in Counter Pay meanwhile, so it lets go of the port.
 
 #### Building it yourself
 
@@ -95,13 +89,11 @@ For a different panel or different pins: install [PlatformIO Core](https://docs.
 pio run -e esp32-waveshare-2in13-v4 -t upload --upload-port COM3
 ```
 
-### Connecting it in Counter Pay
+### In Counter Pay
 
-1. **Displays → Add display → USB E-ink display.**
-2. Leave **USB port** on **Find it automatically**, or pick the board's port.
-3. Choose your **Panel**, and a **Rotation** if the panel is mounted the other way up.
-4. The status turns **Connected** within a few seconds, and the card shows exactly what the panel shows.
-5. Press **Test pattern** to check every pixel.
+- Leave **USB port** on **Find it automatically**, or pick the board's port.
+- Choose a **Rotation** if the panel is mounted the other way up.
+- The card shows exactly what the panel shows. Press **Test pattern** to check every pixel.
 
 Close the Arduino or PlatformIO serial monitor first: only one program can use a port at a time.
 

@@ -17,7 +17,7 @@ Releases are built and published by GitHub Actions (`.github/workflows/release.y
    git push origin v0.1.2
    ```
 
-The **Release** workflow then type-checks, tests, builds the installer, runs the packaged app's `--self-test`, and publishes a release with the three files installed copies need:
+The **Release** workflow then type-checks, tests, builds the ESP32 firmware (bundled in the app and attached to the release), builds the installer, runs the packaged app's `--self-test`, and publishes a release with the three files installed copies need:
 
 | File | Why |
 | --- | --- |
@@ -38,4 +38,4 @@ It refuses to publish if the tag doesn't match the version in `apps/agent/packag
 ## Rules
 
 - Don't replace a published release's files: `latest.yml` holds the installer's SHA-512, so the two must come from the same build.
-- Releases aren't code-signed yet, so Windows SmartScreen warns on a fresh install (**More info → Run anyway**). Updates install silently. Signing (SignPath Foundation or Azure Trusted Signing) is still to do.
+- Releases aren't code-signed yet, so Windows SmartScreen warns on a fresh install (**More info → Run anyway**). Updates install silently. Signing is still to do: [SignPath Foundation](https://signpath.org) signs open-source projects for free, after an application by the project's owner.

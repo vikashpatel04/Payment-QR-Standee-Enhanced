@@ -6,12 +6,31 @@ Thanks for helping. Counter Pay runs at real shop counters, so the bar is: it mu
 
 ```bash
 pnpm install
-pnpm test
+pnpm test          # unit tests for every package
 pnpm typecheck
-pnpm dev
+pnpm dev           # display page (watch) + the app with hot reload
+pnpm dist          # Windows installer in apps/agent/release/
 ```
 
-Windows 10/11 x64 and Node.js 22.12+ are required. No C++ toolchain is needed.
+You need Windows 10/11 x64, Node.js 22.12+ and pnpm 10 (`corepack enable`). No C++ toolchain: the native modules ship prebuilt.
+
+A development build keeps its settings and History in `%APPDATA%\Counter Pay Dev`, apart from an installed copy. It has no ESP32 firmware inside, so **Set up my board** works only after you put the release's `.bin` files in `apps/agent/resources/firmware/`.
+
+## Where things are
+
+```
+packages/core/       pure TypeScript: amounts, UPI links, references, scenes, state machine, protocol, config
+packages/drivers/    display drivers behind one DisplayDriver interface (simulator, window, web, E-ink)
+packages/plugins/    point-of-sale trigger interface
+apps/agent/          the Electron app: tray agent, popup, toast, main window, local server, History
+apps/display/        the customer display page, used by every browser-based display, and the E-ink frame page
+firmware/            ESP32 firmware for USB E-ink displays (PlatformIO)
+clients/             display programs for other boards: raspberry-pi/ (Wi-Fi or USB, Python)
+locales/             app text (English) and customer display text (English + 10 Indian languages)
+docs/                this folder; releases/ has the release notes
+```
+
+How releases are made: [RELEASING.md](RELEASING.md).
 
 ## Ground rules
 
